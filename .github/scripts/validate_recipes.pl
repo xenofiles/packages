@@ -88,8 +88,9 @@ for my $rf (@files) {
         for my $pair (@abis) {
             my ( $ta, $ha ) = map { Xeno::ABI->parse($_) } @$pair;
             my ($coerced) = $rec->coerce_options( {}, $ta, $ha );
-            my $pctx = Xeno::Recipe::Context->new( recipe => $rec, abi => $ta, host_abi => $ha, options => $coerced );
-            if ( @avail && scalar( $rec->matching_versions( undef, $pctx ) ) == 0 ) {
+            my $pctx      = Xeno::Recipe::Context->new( recipe => $rec, abi => $ta, host_abi => $ha, options => $coerced );
+            my @cands     = $rec->matching_versions( undef, $pctx );
+            if ( @avail && !@cands ) {
                 $skipped++;
                 next;
             }
