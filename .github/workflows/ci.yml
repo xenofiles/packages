@@ -188,8 +188,8 @@ jobs:
       checkout_submodules: recursive
       matrix: |-
         [
-          {"platform_name":"netbsd","os":"netbsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake mozilla-rootcerts && mozilla-rootcerts install"},
-          {"platform_name":"netbsd","os":"netbsd","arch":"aarch64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake mozilla-rootcerts && mozilla-rootcerts install"}
+          {"platform_name":"netbsd","os":"netbsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake mozilla-rootcerts && mozilla-rootcerts install --force"},
+          {"platform_name":"netbsd","os":"netbsd","arch":"aarch64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake mozilla-rootcerts && mozilla-rootcerts install --force"}
         ]
       os_version: 11.0
       task: |

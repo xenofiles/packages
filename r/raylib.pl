@@ -102,9 +102,10 @@ on_load sub ($ctx) {
     }
 };
 on_install sub ($ctx) {
+            my $lib = File::Spec->catdir( $ctx->stage_dir, 'lib' );
+
     if ( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static ) {
         my $inc = File::Spec->catdir( $ctx->stage_dir, 'include' );
-        my $lib = File::Spec->catdir( $ctx->stage_dir, 'lib' );
         make_path( $inc, $lib );
         for my $h ( bsd_glob( File::Spec->catfile( $ctx->src_dir, 'include', '*.h' ) ) ) {
             my $base = ( File::Spec->splitpath($h) )[2];
@@ -112,6 +113,13 @@ on_install sub ($ctx) {
         }
         copy( File::Spec->catfile( $ctx->src_dir, 'lib', 'libraylib.a' ), File::Spec->catfile( $lib, 'libraylib.a' ) ) or die $!;
         return;
+    }
+
+    if ( -f File::Spec->catfile( $lib, 'libraylib.so.6.2.0' ) && !-e File::Spec->catfile( $lib, 'libraylib.so' ) ) {
+        symlink 'libraylib.so.6.2.0', File::Spec->catfile( $lib, 'libraylib.so' );
+    }
+    elsif ( -f File::Spec->catfile( $lib, 'libraylib.6.2.0.dylib' ) && !-e File::Spec->catfile( $lib, 'libraylib.dylib' ) ) {
+        symlink 'libraylib.6.2.0.dylib', File::Spec->catfile( $lib, 'libraylib.dylib' );
     }
     my @configs = (
         '-DBUILD_EXAMPLES=OFF',
