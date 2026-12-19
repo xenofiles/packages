@@ -1,9 +1,11 @@
 use v5.40;
 use File::Spec;
+use Xeno;
 use Xeno::ABI;
 use Xeno::Recipe;
 use Xeno::Recipe::Context;
 use Xeno::Repo;
+use Xeno::Store;
 #
 say "Perl v$], OS: $^O, Arch: " . ( $Config::Config{archname} // 'unknown' );
 say "Host ABI: " . Xeno::ABI->host_abi->abi_key;
@@ -11,6 +13,7 @@ say "Host ABI: " . Xeno::ABI->host_abi->abi_key;
 my $root = -d 'recipes' ? 'recipes' : '.';
 my @files;
 opendir my $dh, $root or die $!;
+#
 for my $s ( sort grep { !/\A\./ } readdir $dh ) {
     my $sp = File::Spec->catdir( $root, $s );
     if ( $root ne '.' && -f $sp && $s =~ /\.pl\z/ ) {
@@ -33,11 +36,40 @@ for my $s ( sort grep { !/\A\./ } readdir $dh ) {
     }
 }
 die "No recipes found under '$root'\n" unless @files;
+my $is_filtered = false;
+
+# Filter files if smart diff or manual target is active
+if ( defined $ENV{XENO_TARGET_RECIPE} && $ENV{XENO_TARGET_RECIPE} ne '' ) {
+    my $target = lc( trim( $ENV{XENO_TARGET_RECIPE} ) );
+    @files       = grep { lc( $_->{name} ) eq $target } @files;
+    $is_filtered = true if @files == 1;
+    say 'Targeting single recipe override: ' . $target;
+}
+elsif ( defined $ENV{XENO_CHANGED_FILES} && $ENV{XENO_CHANGED_FILES} ne '' ) {
+    my %changed_names;
+    for my $line ( split /\r?\n/, $ENV{XENO_CHANGED_FILES} ) {
+        $line = trim($line);
+        if ( $line =~ m{^recipes[/\\](?:[a-z0-9_][/\\])?([A-Za-z0-9._+-]+)[/\\]}i || $line =~ m{^recipes[/\\]([A-Za-z0-9._+-]+)\.pl\z}i ) {
+            $changed_names{ lc($1) } = 1;
+        }
+    }
+    if (%changed_names) {
+        my @filtered = grep { $changed_names{ lc( $_->{name} ) } } @files;
+        if (@filtered) {
+            @files       = @filtered;
+            $is_filtered = true if @files == 1;
+            say 'Smart diff filtering active: testing ' . scalar(@files) . ' modified recipe(s): ' . join( ', ', map { $_->{name} } @files );
+        }
+        else {
+            say 'No recipe files modified in diff; validating all recipes as fallback.';
+        }
+    }
+}
 my $repo = Xeno::Repo->new( local_dirs => [$root], repos => [], offline => 1 );
 my %seen = map { $_ => 1 } $repo->list_names;
 my @abis = (
     [ 'linux-x64-gnu',    'linux-x64-gnu' ],
-    [ 'linux-a64-gnu',    'linux-x64-gnu' ],
+    [ 'linux-a64-gnu',    'linux-a64-gnu' ],
     [ 'macosx-a64-apple', 'macosx-a64-apple' ],
     [ 'windows-x64-msvc', 'windows-x64-msvc' ],
     [ 'windows-x64-ucrt', 'windows-x64-ucrt' ]
@@ -77,6 +109,21 @@ for my $rf (@files) {
             $tested++;
         }
         die "Recipe '$rname' evaluated 0 compatible ABIs ($skipped skipped)\n" if $tested == 0 && $skipped > 0;
+        if ($is_filtered) {
+            say "-> Single recipe filter active. Running real-world live test build for '$rname'...";
+            my $host_abi = Xeno::ABI->host_abi;
+            my $xeno     = Xeno->new(
+                store       => Xeno::Store->new(),
+                target_abi  => $host_abi,
+                host_abi    => $host_abi,
+                recipe_dirs => [$root],
+                repo_dir    => '',
+                no_system   => true
+            );
+            my $receipt = $xeno->test( $rname, skip_test => false );
+            die "Live test build for '$rname' returned no receipt\n" unless defined $receipt;
+            say '-> Live test build successful! Stored at: ' . $receipt->prefix;
+        }
         1;
     };
     if ($rec_ok) {
