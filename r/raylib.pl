@@ -2,14 +2,15 @@ use v5.40;
 use File::Copy qw[copy];
 use File::Glob qw[bsd_glob];
 use File::Path qw[make_path];
-use File::Spec ();
+use File::Spec;
 use Xeno::Recipe;
-use Xeno::Version ();
+use Xeno::Version;
 name 'raylib';
 homepage 'https://www.raylib.com/';
 description 'A simple and easy-to-use library to enjoy videogames programming.';
 license 'zlib';
 git_url 'https://github.com/raysan5/raylib.git';
+#
 my %VERSIONS = (
     '6.2' => {
         src => 'df7a13129b1bec9e73a6962efff170beba310ee6eab8f94cd000b7316b4db5ee',
@@ -69,8 +70,8 @@ for my $v (qw[6.2 6.0 5.5 5.0 4.5.0 4.2.0 4.0.0 3.7.0 3.5.0 3.0.0 2.5.0]) {
         ];
     };
 }
-add_configs shared => { type => 'bool', default => sub ($ctx) { $ctx->abi->is_shared }, description => 'Build shared library' };
-add_configs wayland => { type => 'bool', default => false, description => 'Use Wayland instead of X11 on Linux' };
+add_configs shared  => { type => 'bool', default => sub ($ctx) { $ctx->abi->is_shared }, description => 'Build shared library' };
+add_configs wayland => { type => 'bool', default => false,                               description => 'Use Wayland instead of X11 on Linux' };
 add_tool_deps 'cmake@>=3.11', when => sub ($ctx) {
     !( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static );
 };
@@ -102,10 +103,9 @@ on_load sub ($ctx) {
     }
 };
 on_install sub ($ctx) {
-            my $lib = File::Spec->catdir( $ctx->stage_dir, 'lib' );
-
     if ( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static ) {
         my $inc = File::Spec->catdir( $ctx->stage_dir, 'include' );
+        my $lib = File::Spec->catdir( $ctx->stage_dir, 'lib' );
         make_path( $inc, $lib );
         for my $h ( bsd_glob( File::Spec->catfile( $ctx->src_dir, 'include', '*.h' ) ) ) {
             my $base = ( File::Spec->splitpath($h) )[2];
@@ -113,13 +113,6 @@ on_install sub ($ctx) {
         }
         copy( File::Spec->catfile( $ctx->src_dir, 'lib', 'libraylib.a' ), File::Spec->catfile( $lib, 'libraylib.a' ) ) or die $!;
         return;
-    }
-
-    if ( -f File::Spec->catfile( $lib, 'libraylib.so.6.2.0' ) && !-e File::Spec->catfile( $lib, 'libraylib.so' ) ) {
-        symlink 'libraylib.so.6.2.0', File::Spec->catfile( $lib, 'libraylib.so' );
-    }
-    elsif ( -f File::Spec->catfile( $lib, 'libraylib.6.2.0.dylib' ) && !-e File::Spec->catfile( $lib, 'libraylib.dylib' ) ) {
-        symlink 'libraylib.6.2.0.dylib', File::Spec->catfile( $lib, 'libraylib.dylib' );
     }
     my @configs = (
         '-DBUILD_EXAMPLES=OFF',
@@ -142,6 +135,21 @@ on_install sub ($ctx) {
         push @configs, '-DPLATFORM=Android', "-DANDROID_ABI=$abi_str", '-DOPENGL_API=ES2', '-DUSE_EXTERNAL_GLFW=OFF';
     }
     $ctx->cmake_install( \@configs );
+
+    # Ensure unversioned shared-library symlink exists (e.g. OpenBSD omits libraylib.so)
+    my $lib = File::Spec->catdir( $ctx->stage_dir, 'lib' );
+    if ( -d $lib && !$ctx->is_windows ) {
+        my $ext   = $ctx->is_apple ? 'dylib' : 'so';
+        my $unver = File::Spec->catfile( $lib, "libraylib.$ext" );
+        if ( !-e $unver ) {
+            my $glob_pat = $ctx->is_apple ? 'libraylib.*.dylib' : 'libraylib.so.*';
+            my ($ver_lib) = sort grep { -f $_ && !-l $_ } bsd_glob( File::Spec->catfile( $lib, $glob_pat ) );
+            if ( defined $ver_lib ) {
+                my $base = ( File::Spec->splitpath($ver_lib) )[2];
+                symlink $base, $unver;
+            }
+        }
+    }
 };
 on_test sub ($ctx) {
     $ctx->check_cxxsnippets(
