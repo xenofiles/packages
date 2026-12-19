@@ -118,7 +118,7 @@ for my $rf (@files) {
                 host_abi    => $host_abi,
                 recipe_dirs => [$root],
                 repo_dir    => '',
-                no_system   => true
+                no_system   => false
             );
             my $receipt = $xeno->test( $rname, skip_test => false );
             die "Live test build for '$rname' returned no receipt\n" unless defined $receipt;
