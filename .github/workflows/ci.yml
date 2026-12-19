@@ -77,7 +77,7 @@ jobs:
       checkout_submodules: recursive
       matrix: |-
         [
-          {"platform_name":"dragonflybsd","os":"dragonflybsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare":"pkg update && pkg upgrade -y && pkg install -y perl5 gcc gmake curl cmake"}
+          {"platform_name":"dragonflybsd","os":"dragonflybsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare": "pkg update && pkg upgrade -y && pkg install -y perl5 gcc gmake curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"}
         ]
       os_version: 6.4.0
       task: |
@@ -106,8 +106,8 @@ jobs:
       checkout_submodules: recursive
       matrix: |-
         [
-          {"platform_name":"freebsd","os":"freebsd","arch":"x86_64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext"},
-          {"platform_name":"freebsd","os":"freebsd","arch":"aarch64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext"}
+          {"platform_name":"freebsd","os":"freebsd","arch":"x86_64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"},
+          {"platform_name":"freebsd","os":"freebsd","arch":"aarch64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"}
         ]
       os_version: 14.1
       task: |
@@ -188,8 +188,8 @@ jobs:
       checkout_submodules: recursive
       matrix: |-
         [
-          {"platform_name":"netbsd","os":"netbsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake mozilla-rootcerts && mozilla-rootcerts install --force"},
-          {"platform_name":"netbsd","os":"netbsd","arch":"aarch64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake mozilla-rootcerts && mozilla-rootcerts install --force"}
+          {"platform_name":"netbsd","os":"netbsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake"},
+          {"platform_name":"netbsd","os":"netbsd","arch":"aarch64","toolchain":"gcc","perl_version":"5.40.2","prepare":"/usr/sbin/pkg_add perl curl gmake cmake"}
         ]
       os_version: 11.0
       task: |
