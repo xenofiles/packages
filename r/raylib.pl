@@ -3,8 +3,9 @@ use File::Copy qw[copy];
 use File::Glob qw[bsd_glob];
 use File::Path qw[make_path];
 use File::Spec;
-use Xeno::Recipe;
-use Xeno::Version;
+use lib '..\..\..\Merge\Xeno.pm\lib', '/mnt/e/Merge/Xeno.pm/lib';
+use xenofile;
+#
 name 'raylib';
 homepage 'https://www.raylib.com/';
 description 'A simple and easy-to-use library to enjoy videogames programming.';
@@ -57,7 +58,6 @@ my %VERSIONS = (
         mac => 'e9ebdf70ad4912dc9f3c7965dc702d5c61f2841aeae521e8dd3b0a96a9d82d58'
     }
 );
-
 for my $v (qw[6.2 6.0 5.5 5.0 4.5.0 4.2.0 4.0.0 3.7.0 3.5.0 3.0.0 2.5.0]) {
     add_version $v => sub ($ctx) {
         if ( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static ) {
@@ -70,8 +70,8 @@ for my $v (qw[6.2 6.0 5.5 5.0 4.5.0 4.2.0 4.0.0 3.7.0 3.5.0 3.0.0 2.5.0]) {
         ];
     };
 }
-add_configs shared  => { type => 'bool', default => sub ($ctx) { $ctx->abi->is_shared }, description => 'Build shared library' };
-add_configs wayland => { type => 'bool', default => false,                               description => 'Use Wayland instead of X11 on Linux' };
+add_configs shared => { type => 'bool', default => sub ($ctx) { $ctx->abi->is_shared }, description => 'Build shared library' };
+add_configs wayland => { type => 'bool', default => false, description => 'Use Wayland instead of X11 on Linux' };
 add_tool_deps 'cmake@>=3.11', when => sub ($ctx) {
     !( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static );
 };
