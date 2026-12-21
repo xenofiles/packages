@@ -7,7 +7,7 @@ homepage 'https://fil-c.org/';
 description 'A memory safe implementation of the C and C++ programming languages.';
 license 'LLVM';
 #
-my $IS_LINUX_X64 = sub ($ctx) { $ctx->host_abi->is_linux && $ctx->host_abi->is_arch('x64') };
+my $IS_LINUX_X64 = sub ($ctx) { $ctx->host_abi->is_plat('linux') && $ctx->host_abi->is_arch('x64') };
 #
 add_urls 'https://github.com/pizlonator/fil-c/releases/download/v$(version)/filc-$(version)-linux-x86_64.tar.xz', when => $IS_LINUX_X64;
 #
@@ -55,6 +55,7 @@ on_install sub ($ctx) {
         unlink $link if -l $link || -e $link;
         symlink $target, $link or die "Failed to symlink '$link' -> '$target': $!\n";
     }
+    $ctx->add_bin_dirs( File::Spec->catdir( $stage, 'build', 'bin' ) );
 };
 on_test sub ($ctx) {
     $ctx->run( 'filcc', '--version' );
