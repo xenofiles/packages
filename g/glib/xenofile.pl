@@ -1,5 +1,6 @@
+use lib '..\..\..\..\Merge\Xeno.pm\lib', '/mnt/e/Merge/Xeno.pm/lib';
 use xenofile;
-use File::Spec ();
+use File::Spec;
 #
 name 'glib';
 homepage 'https://docs.gtk.org/glib/';
@@ -8,8 +9,9 @@ license 'LGPL-2.1';
 git_url 'https://gitlab.gnome.org/GNOME/glib.git';
 #
 add_urls home => {
-    url        => 'https://download.gnome.org/sources/glib/$(version).tar.xz',
-    version_fn => sub ( $ver, $ctx ) {
+    url      => 'https://download.gnome.org/sources/glib/$(version).tar.xz',
+    excludes => ['*/COPYING'],
+    version  => sub ( $ver, $ctx ) {
         my ( $maj, $min ) = split /\./, $ver;
         return "$maj.$min/glib-$ver";
     }
