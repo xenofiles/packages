@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       recipe:
-        description: "Optional: Test a specific recipe name (leave blank for diff-based or all)"
+        description: "Optional: xenofile name(s), path(s), or 'all' (blank = diff-based)"
         required: false
         type: string
 permissions:
@@ -19,15 +19,14 @@ jobs:
     name: Filter
     runs-on: ubuntu-latest
     outputs:
-      target_recipe_b64: ${{ steps.detect.outputs.target_recipe_b64 }}
-      changed_files_b64: ${{ steps.detect.outputs.changed_files_b64 }}
+      has_targets: ${{ steps.detect.outputs.has_targets }}
+      targets_b64: ${{ steps.detect.outputs.targets_b64 }}
     steps:
       - name: Checkout
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Detect filter parameters
+      - name: Resolve target xenofiles
         id: detect
         env:
           INPUT_RECIPE: ${{ inputs.recipe }}
@@ -37,41 +36,102 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          TARGET_RECIPE_B64=""
-          CHANGED_FILES_B64=""
-
-          if [ -n "$INPUT_RECIPE" ]; then
-            TARGET_RECIPE_B64="$(printf '%s' "$INPUT_RECIPE" | base64 -w 0)"
-          elif [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
-            if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch origin "$BASE_SHA" || true
-            fi
-            if ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
-              git fetch origin "$HEAD_SHA" || true
-            fi
-            if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
-              CHANGED_FILES="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}" 2>/dev/null || git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" 2>/dev/null || true)"
-              if [ -n "$CHANGED_FILES" ]; then
-                CHANGED_FILES_B64="$(printf '%s\n' "$CHANGED_FILES" | base64 -w 0)"
-              fi
-            fi
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ]; then
+            git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null || git fetch origin "$BASE_SHA" || true
+            git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null || git fetch origin "$HEAD_SHA" || true
           elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-              git fetch origin "$BEFORE_SHA" || true
-            fi
-            if git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-              CHANGED_FILES="$(git diff --name-only "$BEFORE_SHA" HEAD 2>/dev/null || true)"
-              if [ -n "$CHANGED_FILES" ]; then
-                CHANGED_FILES_B64="$(printf '%s\n' "$CHANGED_FILES" | base64 -w 0)"
-              fi
-            fi
+            git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null || git fetch origin "$BEFORE_SHA" || true
           fi
 
-          printf 'target_recipe_b64=%s\n' "$TARGET_RECIPE_B64" >> "$GITHUB_OUTPUT"
-          printf 'changed_files_b64=%s\n' "$CHANGED_FILES_B64" >> "$GITHUB_OUTPUT"
+          TARGETS="$(perl -e '
+            use strict; use warnings;
+            my ($input, $ev, $base, $head, $before) = @ARGV;
+            my %seen;
+            my @targets;
+            my $add = sub {
+              my $p = shift;
+              return unless defined $p && -f $p && !$seen{$p}++;
+              push @targets, $p;
+            };
+            my $all_xenofiles = sub {
+              my @found;
+              for my $dir (sort glob("[a-z0-9_]")) {
+                next unless -d $dir;
+                push @found, sort glob("$dir/*/xenofile.pl");
+                push @found, sort glob("$dir/*.pl");
+              }
+              return @found;
+            };
+            my $resolve_one = sub {
+              my $item = shift;
+              return if !defined $item || $item eq "";
+              if (-f $item) { $add->($item); return; }
+              my $sh = lc(substr($item, 0, 1));
+              $sh = "_" unless $sh =~ /\A[a-z0-9]\z/;
+              for my $cand ("$sh/$item/xenofile.pl", "$sh/$item/$item.pl", "$sh/$item.pl") {
+                if (-f $cand) { $add->($cand); return; }
+              }
+              die "Requested xenofile not found: $item\n";
+            };
+            my $map_changed_file = sub {
+              my $f = shift;
+              if ($f =~ m{\A([a-z0-9_])/([^/]+)/.+}) {
+                my ($sh, $pkg) = ($1, $2);
+                for my $cand ("$sh/$pkg/xenofile.pl", "$sh/$pkg/$pkg.pl") {
+                  if (-f $cand) { $add->($cand); return; }
+                }
+              }
+              elsif ($f =~ m{\A([a-z0-9_])/([^/]+)\.pl\z}) {
+                $add->($f);
+              }
+            };
+
+            if ($input ne "") {
+              if (lc($input) eq "all") {
+                $add->($_) for $all_xenofiles->();
+              } else {
+                $resolve_one->($_) for grep { $_ ne "" } split /[\s,]+/, $input;
+              }
+            } elsif ($ev eq "schedule") {
+              $add->($_) for $all_xenofiles->();
+            } else {
+              my @changed;
+              if ($ev eq "pull_request" && $base && $head) {
+                @changed = `git diff --name-only "$base...$head" 2>/dev/null`;
+                @changed = `git diff --name-only "$base" "$head" 2>/dev/null` unless @changed;
+              } elsif ($ev eq "push" && $before && $before ne "0000000000000000000000000000000000000000") {
+                @changed = `git diff --name-only "$before" HEAD 2>/dev/null`;
+              } elsif ($ev eq "push") {
+                $add->($_) for $all_xenofiles->();
+              }
+              chomp @changed;
+              for my $f (@changed) {
+                if ($f eq ".github/workflows/ci.yml") {
+                  $add->($_) for $all_xenofiles->();
+                  last;
+                }
+                $map_changed_file->($f);
+              }
+            }
+            print join("\n", @targets);
+          ' "$INPUT_RECIPE" "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA" "$BEFORE_SHA")"
+
+          if [ -n "$TARGETS" ]; then
+            HAS_TARGETS="true"
+            TARGETS_B64="$(printf '%s\n' "$TARGETS" | base64 -w 0)"
+          else
+            HAS_TARGETS="false"
+            TARGETS_B64=""
+          fi
+
+          echo "has_targets=$HAS_TARGETS" >> "$GITHUB_OUTPUT"
+          echo "targets_b64=$TARGETS_B64" >> "$GITHUB_OUTPUT"
+          echo "Resolved targets:"
+          printf '%s\n' "${TARGETS:-<none - skipping OS jobs>}"
   dragonflybsd:
     name: DragonFly BSD
     needs: filter
+    if: needs.filter.outputs.has_targets == 'true'
     uses: sanko/workflow-testing/.github/workflows/run-vm.yml@main
     with:
       checkout_submodules: recursive
@@ -81,7 +141,7 @@ jobs:
         ]
       os_version: 6.4.0
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
         if command -v curl >/dev/null 2>&1; then curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/cpanmin.pl https://cpanmin.us
         elif command -v fetch >/dev/null 2>&1; then fetch -o /tmp/cpanmin.pl https://cpanmin.us
@@ -89,18 +149,18 @@ jobs:
         perl /tmp/cpanmin.pl --notest App::cpanminus Module::Build::Tiny
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
-
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-        if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-          export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-        fi
-        if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-          export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-        fi
-        perl .github/scripts/validate_recipes.pl
+
+        FAILED=0
+        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+          echo "=== Testing $xf ==="
+          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+        done
+        exit $FAILED
   freebsd:
     name: FreeBSD
     needs: filter
+    if: needs.filter.outputs.has_targets == 'true'
     uses: sanko/workflow-testing/.github/workflows/run-vm.yml@main
     with:
       checkout_submodules: recursive
@@ -111,53 +171,53 @@ jobs:
         ]
       os_version: 14.1
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
         curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         perl /tmp/cpanmin.pl --notest App::cpanminus Module::Build::Tiny
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
-
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-        if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-          export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-        fi
-        if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-          export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-        fi
-        perl .github/scripts/validate_recipes.pl
+
+        FAILED=0
+        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+          echo "=== Testing $xf ==="
+          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+        done
+        exit $FAILED
   linux:
     name: Linux
     needs: filter
+    if: needs.filter.outputs.has_targets == 'true'
     uses: sanko/workflow-testing/.github/workflows/run-direct.yml@main
     with:
       checkout_submodules: recursive
       matrix: |-
         [
-          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"x86_64","variant":"default","platform_name":"linux","os":"ubuntu-26.04","toolchain":"gcc"},
-          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"x86_64","perl_version":"5.40.2","variant":"default","platform_name":"linux","os":"ubuntu-24.04","toolchain":"gcc"},
-          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"x86_64","perl_version":"5.42.0","variant":"default","platform_name":"linux","os":"ubuntu-24.04","toolchain":"gcc"},
-          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"aarch64","perl_version":"5.42.0","variant":"default","platform_name":"linux","os":"ubuntu-24.04-arm","toolchain":"gcc"}
+          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"x86_64","variant":"default","platform_name":"linux","os":"ubuntu-26.04","toolchain":"gcc"},
+          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"x86_64","perl_version":"5.40.2","variant":"default","platform_name":"linux","os":"ubuntu-24.04","toolchain":"gcc"},
+          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"x86_64","perl_version":"5.42.0","variant":"default","platform_name":"linux","os":"ubuntu-24.04","toolchain":"gcc"},
+          {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"aarch64","perl_version":"5.42.0","variant":"default","platform_name":"linux","os":"ubuntu-24.04-arm","toolchain":"gcc"}
         ]
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
         curl -L https://cpanmin.us | perl - --notest App::cpanminus Module::Build::Tiny
         if [ -x "$HOME/perl5/bin/cpanm" ]; then
           export PATH="$HOME/perl5/bin:$PATH"
           "$HOME/perl5/bin/cpanm" --local-lib="$HOME/perl5" --notest local::lib
           eval "$(perl -I "$HOME/perl5/lib/perl5" -Mlocal::lib)"
         fi
-
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-        if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-          export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-        fi
-        if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-          export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-        fi
-        perl .github/scripts/validate_recipes.pl
+
+        FAILED=0
+        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+          echo "=== Testing $xf ==="
+          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+        done
+        exit $FAILED
   macos:
     name: macOS
     needs: filter
+    if: needs.filter.outputs.has_targets == 'true'
     uses: sanko/workflow-testing/.github/workflows/run-direct.yml@main
     with:
       checkout_submodules: recursive
@@ -169,20 +229,20 @@ jobs:
           {"arch":"x86_64","perl_version":"5.42.0","variant":"default","platform_name":"macos","os":"macos-15-intel","toolchain":"clang"}
         ]
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
         curl -L https://cpanmin.us | perl - --notest App::cpanminus Module::Build::Tiny
-
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-        if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-          export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-        fi
-        if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-          export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-        fi
-        perl .github/scripts/validate_recipes.pl
+
+        FAILED=0
+        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+          echo "=== Testing $xf ==="
+          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+        done
+        exit $FAILED
   netbsd:
     name: NetBSD
     needs: filter
+    if: needs.filter.outputs.has_targets == 'true'
     uses: sanko/workflow-testing/.github/workflows/run-vm.yml@main
     with:
       checkout_submodules: recursive
@@ -193,7 +253,7 @@ jobs:
         ]
       os_version: 11.0
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
         if command -v curl >/dev/null 2>&1; then curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/cpanmin.pl https://cpanmin.us
         elif command -v fetch >/dev/null 2>&1; then fetch -o /tmp/cpanmin.pl https://cpanmin.us
@@ -201,18 +261,18 @@ jobs:
         perl /tmp/cpanmin.pl --notest App::cpanminus
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
-
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-        if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-          export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-        fi
-        if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-          export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-        fi
-        perl .github/scripts/validate_recipes.pl
+
+        FAILED=0
+        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+          echo "=== Testing $xf ==="
+          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+        done
+        exit $FAILED
   openbsd:
     name: OpenBSD
     needs: filter
+    if: needs.filter.outputs.has_targets == 'true'
     uses: sanko/workflow-testing/.github/workflows/run-vm.yml@main
     with:
       checkout_submodules: recursive
@@ -222,7 +282,7 @@ jobs:
         ]
       os_version: 7.8
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
         if command -v curl >/dev/null 2>&1; then curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/cpanmin.pl https://cpanmin.us
         elif command -v fetch >/dev/null 2>&1; then fetch -o /tmp/cpanmin.pl https://cpanmin.us
@@ -230,18 +290,18 @@ jobs:
         perl /tmp/cpanmin.pl --notest App::cpanminus
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
-
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-        if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-          export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-        fi
-        if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-          export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-        fi
-        perl .github/scripts/validate_recipes.pl
+
+        FAILED=0
+        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+          echo "=== Testing $xf ==="
+          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+        done
+        exit $FAILED
   windows:
     name: Windows
     needs: filter
+    if: needs.filter.outputs.has_targets == 'true'
     uses: sanko/workflow-testing/.github/workflows/run-direct.yml@main
     with:
       checkout_submodules: recursive
@@ -249,42 +309,52 @@ jobs:
         [
           {"arch":"x86_64","platform_name":"windows","os":"windows-2022","toolchain":"gcc","variant":"5.40.5.1","prepare":"curl -sL -o /c/strawberry.zip https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54051_64bit/strawberry-perl-5.40.5.1-64bit-portable.zip && rm -rf /c/Strawberry; powershell -NoProfile -Command Expand-Archive -Path C:/strawberry.zip -DestinationPath C:/Strawberry -Force -ErrorAction Stop; rm -f /c/strawberry.zip"},
           {"arch":"x86_64","platform_name":"windows","os":"windows-2022","toolchain":"gcc","variant":"5.42.3.1","prepare":"curl -sL -o /c/strawberry.zip https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-portable.zip && rm -rf /c/Strawberry; powershell -NoProfile -Command Expand-Archive -Path C:/strawberry.zip -DestinationPath C:/Strawberry -Force -ErrorAction Stop; rm -f /c/strawberry.zip"},
-          {"arch":"aarch64","platform_name":"windows","os":"windows-11-arm","toolchain":"gcc","variant":"5.40.5.1","prepare":"choco install make -y; curl -sL -o /c/strawberry.zip https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54051_64bit/strawberry-perl-5.40.5.1-64bit-portable.zip && rm -rf /c/Strawberry; powershell -NoProfile -Command Expand-Archive -Path C:/strawberry.zip -DestinationPath C:/Strawberry -Force -ErrorAction Stop; rm -f /c/strawberry.zip"},
+          {"arch":"aarch64","platform_name":"windows","os":"windows-11-arm","toolchain":"msvc","variant":"5.40.5.1-msvc","prepare":"curl -sL -o /c/strawberry.zip https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54051_64bit/strawberry-perl-5.40.5.1-64bit-portable.zip && rm -rf /c/Strawberry; powershell -NoProfile -Command Expand-Archive -Path C:/strawberry.zip -DestinationPath C:/Strawberry -Force -ErrorAction Stop; rm -f /c/strawberry.zip"},
+          {"arch":"aarch64","platform_name":"windows","os":"windows-11-arm","toolchain":"clang","variant":"5.40.5.1-clang","prepare":"curl -sL -o /c/strawberry.zip https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54051_64bit/strawberry-perl-5.40.5.1-64bit-portable.zip && rm -rf /c/Strawberry; powershell -NoProfile -Command Expand-Archive -Path C:/strawberry.zip -DestinationPath C:/Strawberry -Force -ErrorAction Stop; rm -f /c/strawberry.zip; URL=$(curl -fsSL https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest | grep -o 'https://[^\"]*ucrt-aarch64\\.zip' | head -n1); curl -fsSL -o /c/llvm-mingw.zip \"$URL\" && rm -rf /c/llvm-mingw && powershell -NoProfile -Command Expand-Archive -Path C:/llvm-mingw.zip -DestinationPath C:/llvm-mingw -Force -ErrorAction Stop; rm -f /c/llvm-mingw.zip"},
           {"arch":"x86_64","platform_name":"cygwin","os":"windows-2022","toolchain":"gcc","variant":"default","prepare":"curl -fsSL -o /c/setup-x86_64.exe https://cygwin.com/setup-x86_64.exe && /c/setup-x86_64.exe --quiet-mode --no-desktop --root C:/cygwin --local-package-dir C:/cygwin/cache --site https://mirrors.kernel.org/sourceware/cygwin/ --packages perl,gcc-g++,make,curl,cmake,ninja,libssl-devel,libX11-devel,libXrandr-devel,libXinerama-devel,libXcursor-devel,libXi-devel,libXext-devel,libGL-devel && rm -f /c/setup-x86_64.exe"}
         ]
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1 XENO_NONINTERACTIVE=1 XENO_ASCII=1
         if [ -x "/c/cygwin/bin/bash.exe" ]; then
           /c/cygwin/bin/bash.exe --login -eo pipefail -o igncr -s <<'CYGWIN_EOF'
         set -e
         export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+        export XENO_NONINTERACTIVE=1 XENO_ASCII=1
         cd "$(cygpath -u "$GITHUB_WORKSPACE")"
-        command -v cmake ninja cc
+        export XENO_RECIPES="$PWD"
         curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         perl /tmp/cpanmin.pl --notest App::cpanminus
         rm -f /tmp/cpanmin.pl
-
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-        if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-          export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-        fi
-        if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-          export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-        fi
-        perl .github/scripts/validate_recipes.pl
+
+        FAILED=0
+        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+          echo "=== Testing $xf ==="
+          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+        done
+        exit $FAILED
         CYGWIN_EOF
         else
           export PATH="/c/Strawberry/perl/site/bin:/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
+          export XENO_RECIPES="$(cygpath -w "$PWD")"
+          EXTRA_ARGS=""
+          if [ -d "/c/llvm-mingw" ]; then
+            export PATH="$(echo /c/llvm-mingw/*/bin):$PATH"
+            export MSYSTEM="CLANGARM64"
+            EXTRA_ARGS="--abi windows-a64-ucrt-libcxx-shared"
+          elif [ "${RUNNER_ARCH:-}" = "ARM64" ]; then
+            export XENO_ABI="windows-a64-msvc-msvc-shared"
+            EXTRA_ARGS="--abi windows-a64-msvc-msvc-shared"
+          fi
           curl -L https://cpanmin.us | perl - --notest App::cpanminus
-
           cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-          if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
-            export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
-          fi
-          if [ -n '${{ needs.filter.outputs.target_recipe_b64 }}' ]; then
-            export XENO_TARGET_RECIPE="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.target_recipe_b64 }}')"
-          fi
-          perl .github/scripts/validate_recipes.pl
+
+          FAILED=0
+          for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+            echo "=== Testing $xf ==="
+            if perl "$xf" --test --force $EXTRA_ARGS; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          done
+          exit $FAILED
         fi
   results:
     if: always()
