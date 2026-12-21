@@ -16,7 +16,7 @@ license 'LGPL-2.0-or-later';
 add_urls 'https://downloads.sourceforge.net/project/lame/lame/$(version)/lame-$(version).tar.gz';
 add_version '3.100' => 'ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e';
 #
-add_tool_deps 'nasm';
+add_tool_deps 'nasm', when => sub ($ctx) { $ctx->is_arch( 'x86', 'x64' ) };
 #
 # @see https://github.com/xmake-io/xmake-repo/pull/8377#issuecomment-3405442429
 # Note: Xeno normalizes arm* to a32/a64 (mips isn't in Xeno::ABI yet).
@@ -82,8 +82,9 @@ on_install sub ($ctx) {
     # Linux, macOS, BSD (and MinGW Windows)
     # Fix undefined symbol error _lame_init_old:
     # https://sourceforge.net/p/lame/mailman/message/36081038/
-    $ctx->replace_in_file( 'include/libmp3lame.sym', "lame_init_old\n", '', plain => true );
-    my @cfg = ('--enable-nasm');
+    $ctx->replace_in_file( 'include/libmp3lame.sym', "lame_init_old\n", '',         plain => true );
+    $ctx->replace_in_file( 'frontend/lametime.c',    '_O_BINARY',       'O_BINARY', plain => true ) if $ctx->is_plat('cygwin');
+    my @cfg = ( $ctx->is_arch( 'x86', 'x64' ) ? ('--enable-nasm') : () );
     push @cfg, 'am_cv_func_iconv=no' if $ctx->is_mingw;    # LAME 3.100 bug #487: parse.c needs POSIX langinfo.h when HAVE_ICONV=1
     $ctx->autotools_install( \@cfg );
 };
