@@ -106,8 +106,8 @@ jobs:
       checkout_submodules: recursive
       matrix: |-
         [
-          {"platform_name":"freebsd","os":"freebsd","arch":"x86_64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"},
-          {"platform_name":"freebsd","os":"freebsd","arch":"aarch64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"}
+          {"platform_name":"freebsd","os":"freebsd","arch":"x86_64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake gmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"},
+          {"platform_name":"freebsd","os":"freebsd","arch":"aarch64","toolchain":"gcc","prepare":"pkg install -y perl5 curl cmake gmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"}
         ]
       os_version: 14.1
       task: |
