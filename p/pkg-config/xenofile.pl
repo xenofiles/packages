@@ -1,0 +1,35 @@
+use xenofile;
+#
+name 'pkg-config';
+kind 'binary';
+homepage 'https://freedesktop.org/wiki/Software/pkg-config/';
+description 'A helper tool used when compiling applications and libraries.';
+#
+my $IS_UNIX = sub ($ctx) { $ctx->host_abi->is_plat(qw[macosx linux bsd]) };
+#
+add_urls 'https://pkgconfig.freedesktop.org/releases/pkg-config-$(version).tar.gz',
+    'http://fresh-center.net/linux/misc/pkg-config-$(version).tar.gz', when => $IS_UNIX;
+#
+add_version
+    '0.29.2' => '6fc69c01688c9458a57eb9a1664c9aba372ccda420a02bf4429fe610e7e7d591',
+    when     => $IS_UNIX;
+#
+add_extsources 'pacman::pkg-config', when => { subhost => 'msys' };
+#
+on_install sub ($ctx) {
+    return if $ctx->is_subhost('msys');
+    #
+    my @pcpath = ( '/usr/local/lib/pkgconfig', '/usr/lib/pkgconfig', '/usr/share/pkgconfig' );
+    if ( $ctx->is_linux && $ctx->is_arch('x64') ) {
+        push @pcpath, '/usr/lib64/pkgconfig', '/usr/lib/x86_64-linux-gnu/pkgconfig';
+    }
+    #
+    my @configs = (
+        '--disable-werror',     '--disable-compile-warnings', '--disable-debug', '--disable-host-tool',
+        '--with-internal-glib', '--with-pc-path=' . join( ':', @pcpath )
+    );
+    $ctx->autotools_install( \@configs, cflags => [ '-Wno-int-conversion', '-std=gnu99' ] );
+};
+on_test sub ($ctx) {
+    $ctx->run( 'pkg-config', '--version' );
+};

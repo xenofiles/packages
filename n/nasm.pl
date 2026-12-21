@@ -1,3 +1,4 @@
+use lib '..\..\..\..\Merge\Xeno.pm\lib', '/mnt/e/Merge/Xeno.pm/lib';
 use xenofile;
 use File::Basename qw[basename];
 use File::Copy     qw[copy];
