@@ -351,6 +351,7 @@ jobs:
 
           FAILED=0
           for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
+            xf="${xf//[$'\r\n']/}"
             echo "=== Testing $xf ==="
             if perl "$xf" --test --force $EXTRA_ARGS; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
           done
