@@ -90,7 +90,7 @@ jobs:
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
 
-        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
         if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
           export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
         fi
@@ -117,7 +117,7 @@ jobs:
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
 
-        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
         if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
           export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
         fi
@@ -147,7 +147,7 @@ jobs:
           eval "$(perl -I "$HOME/perl5/lib/perl5" -Mlocal::lib)"
         fi
 
-        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
         if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
           export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
         fi
@@ -172,7 +172,7 @@ jobs:
         export AUTOMATED_TESTING=1 AUTHOR_TESTING=1
         curl -L https://cpanmin.us | perl - --notest App::cpanminus Module::Build::Tiny
 
-        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
         if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
           export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
         fi
@@ -202,7 +202,7 @@ jobs:
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
 
-        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
         if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
           export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
         fi
@@ -231,7 +231,7 @@ jobs:
         rm -f /tmp/cpanmin.pl
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
 
-        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
         if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
           export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
         fi
@@ -264,7 +264,7 @@ jobs:
         perl /tmp/cpanmin.pl --notest App::cpanminus
         rm -f /tmp/cpanmin.pl
 
-        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+        cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
         if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
           export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
         fi
@@ -277,7 +277,7 @@ jobs:
           export PATH="/c/Strawberry/perl/site/bin:/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
           curl -L https://cpanmin.us | perl - --notest App::cpanminus
 
-          cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/main.tar.gz
+          cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
           if [ -n '${{ needs.filter.outputs.changed_files_b64 }}' ]; then
             export XENO_CHANGED_FILES="$(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.changed_files_b64 }}')"
           fi
