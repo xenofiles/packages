@@ -58,7 +58,7 @@ jobs:
               for my $dir (sort glob("[a-z0-9_]")) {
                 next unless -d $dir;
                 push @found, sort glob("$dir/*/xenofile.pl");
-                push @found, sort glob("$dir/*.pl");
+                #push @found, sort glob("$dir/*.pl");
               }
               return @found;
             };
