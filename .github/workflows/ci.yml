@@ -154,7 +154,7 @@ jobs:
         FAILED=0
         for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
           echo "=== Testing $xf ==="
-          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
         done
         exit $FAILED
   freebsd:
@@ -181,7 +181,7 @@ jobs:
         FAILED=0
         for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
           echo "=== Testing $xf ==="
-          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
         done
         exit $FAILED
   linux:
@@ -211,7 +211,7 @@ jobs:
         FAILED=0
         for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
           echo "=== Testing $xf ==="
-          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
         done
         exit $FAILED
   macos:
@@ -236,7 +236,7 @@ jobs:
         FAILED=0
         for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
           echo "=== Testing $xf ==="
-          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
         done
         exit $FAILED
   netbsd:
@@ -266,7 +266,7 @@ jobs:
         FAILED=0
         for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
           echo "=== Testing $xf ==="
-          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
         done
         exit $FAILED
   openbsd:
@@ -295,7 +295,7 @@ jobs:
         FAILED=0
         for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
           echo "=== Testing $xf ==="
-          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
         done
         exit $FAILED
   windows:
@@ -330,7 +330,7 @@ jobs:
         FAILED=0
         for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
           echo "=== Testing $xf ==="
-          if perl "$xf" --test --force; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
         done
         exit $FAILED
         CYGWIN_EOF
@@ -353,7 +353,7 @@ jobs:
           for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
             xf="${xf//[$'\r\n']/}"
             echo "=== Testing $xf ==="
-            if perl "$xf" --test --force $EXTRA_ARGS; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
+            if perl "$xf" --test --force --skip-unsupported $EXTRA_ARGS; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
           done
           exit $FAILED
         fi

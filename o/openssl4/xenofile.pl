@@ -60,7 +60,8 @@ my sub _openssl4_configs ($ctx) {
         push @cfg, ( $ctx->is_shared || !defined($pic) || $pic ) ? '-fPIC' : 'no-pic';
     }
     #
-    if ( defined( my $extra = $ctx->option('extra_build_opts') ) && $extra ne '' ) {
+    my $extra = $ctx->option('extra_build_opts');
+    if ( defined($extra) && $extra ne '' ) {
         for my $tok ( split /,/, $extra ) {
             $tok = trim($tok);
             push @cfg, $tok if $tok ne '';

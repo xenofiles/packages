@@ -17,7 +17,7 @@ add_versions
     '2.73' => '259ddfa3bddc799cfb81489cc0f17dfdf1bd6d1505dda53c0f45ff60d6a4f9a7';
 #
 add_extsources 'apt::autoconf', when => { host => 'linux' };
-add_tool_deps 'm4';
+add_tool_deps 'm4@>=1.4.16';
 #
 on_check sub ($ctx) {
     die "autoconf only supports macosx, linux, or bsd\n" unless $ctx->is_plat(qw[macosx linux bsd]);

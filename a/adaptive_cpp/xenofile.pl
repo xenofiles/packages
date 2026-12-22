@@ -1,4 +1,3 @@
-use lib '..\..\..\..\Merge\Xeno.pm\lib', '/mnt/e/Merge/Xeno.pm/lib';
 use xenofile;
 use File::Basename qw[dirname];
 use File::Glob     qw[bsd_glob];
