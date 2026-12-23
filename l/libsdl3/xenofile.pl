@@ -130,6 +130,9 @@ on_install sub ($ctx) {
             '-DSDL_X11_XTEST=OFF', '-DSDL_WAYLAND=' . ( $ctx->option('wayland') ? 'ON' : 'OFF' ),
             '-DSDL_WAYLAND_SHARED=' . ( $ctx->option('wayland_shared') ? 'ON' : 'OFF' );
     }
+    elsif ( $ctx->is_plat('cygwin') ) {
+        push @configs, '-DSDL_X11_XSCRNSAVER=OFF';
+    }
     if ( $ctx->is_wasm && $ctx->option('threads') ) {
         push @configs, '-DSDL_PTHREADS=ON';
     }
