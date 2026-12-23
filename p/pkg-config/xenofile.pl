@@ -16,12 +16,22 @@ add_version
 #
 add_extsources 'pacman::pkg-config', when => { subhost => 'msys' };
 #
+on_check sub ($ctx) {
+    die "pkg-config only supports macosx, linux, bsd, or msys\n"
+        unless $ctx->is_plat(qw[macosx linux bsd]) || $ctx->is_subhost('msys');
+};
 on_install sub ($ctx) {
     return if $ctx->is_subhost('msys');
     #
     my @pcpath = ( '/usr/local/lib/pkgconfig', '/usr/lib/pkgconfig', '/usr/share/pkgconfig' );
     if ( $ctx->is_linux && $ctx->is_arch('x64') ) {
         push @pcpath, '/usr/lib64/pkgconfig', '/usr/lib/x86_64-linux-gnu/pkgconfig';
+    }
+    if ( $ctx->is_macos ) {
+        my ( $major, $minor ) = ( `sw_vers -productVersion 2>/dev/null` =~ /^(\d+)\.(\d+)/ );
+        if ( defined $major ) {
+            push @pcpath, "/usr/local/Homebrew/Library/Homebrew/os/mac/pkgconfig/$major.$minor";
+        }
     }
     #
     my @configs = (

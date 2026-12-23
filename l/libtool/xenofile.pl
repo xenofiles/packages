@@ -23,7 +23,7 @@ add_syslinks 'dl', when => { plat => 'linux' };
 add_extsources 'apt::libtool', 'pacman::libtool', when => { host => 'linux' };
 add_extsources 'brew::libtool', when => { host => 'macosx' };
 #
-add_tool_deps 'autoconf';
+add_tool_deps 'autoconf', 'm4';
 #
 on_check sub ($ctx) {
     die "libtool only supports macosx, linux, or bsd\n" unless $ctx->is_plat(qw[macosx linux bsd]);

@@ -20,7 +20,7 @@ add_versions
     '1.9.5'  => '68712753fcb756f3707b7da554917afb348450eb8530cae3b623a067078596fd';
 #
 add_extsources 'apt::automake', 'pacman::automake', when => { host => 'linux' };
-add_tool_deps 'autoconf';
+add_tool_deps 'autoconf', 'm4';
 #
 on_check sub ($ctx) {
     die "automake only supports macosx, linux, or bsd\n" unless $ctx->is_plat(qw[macosx linux bsd]);
