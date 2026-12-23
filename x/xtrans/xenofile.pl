@@ -12,8 +12,8 @@ add_urls(
     'https://www.x.org/archive/individual/lib/xtrans-$(version).tar.gz'
 );
 #
-add_version '1.5.0' => '1ba4b703696bfdd206cc269ce147f9be6d4e24ef5c5d013739bf83451f28b493';
-add_version '1.4.0' => '377c4496bf14358ad633e47d716d0430ecc322f16432f459e3e001bfb4979b41';
+add_version '1.5.0' => 'a806f8a92f879dcd0146f3f1153fdffe845f2fc0df9b1a26c19312b7b0a29c86';
+add_version '1.4.0' => '48ed850ce772fef1b44ca23639b0a57e38884045ed2cbb18ab137ef33ec713f9';
 #
 add_extsources 'pkgconfig::xtrans', when => sub ($ctx) { !$ctx->is_windows };
 add_extsources 'apt::xtrans-dev',   when => { plat => 'linux' };
@@ -24,7 +24,7 @@ on_check sub ($ctx) {
 #
 on_load sub ($ctx) {
     if ( !$ctx->is_windows ) {
-        $ctx->add_requires_tool('pkgconfig');
+        $ctx->add_requires_tool('pkg-config');
         $ctx->add_requires('util-macros');
     }
 };

@@ -1,3 +1,7 @@
+use File::Glob qw[bsd_glob];
+use File::Spec;
+use File::Basename qw[dirname];
+use File::Find;
 use xenofile;
 #
 name 'meson';
@@ -51,14 +55,19 @@ on_install sub ($ctx) {
     my $py = $ctx->tool_bin('python') // ( $ctx->is_windows ? 'python' : 'python3' );
     $ctx->set_env( PYTHONPATH => $ctx->stage_dir );
     $ctx->run_src( $py, '-m', 'pip', 'install', '--target=' . $ctx->stage_dir, '.' );
-
-    # Expose staged Python modules to receipt environment
-    for my $sp (
-        bsd_glob( File::Spec->catdir( $ctx->stage_dir, 'lib*',  'python*', '*-packages' ) ),
-        bsd_glob( File::Spec->catdir( $ctx->stage_dir, 'local', 'lib*',    'python*', '*-packages' ) )
-    ) {
-        $ctx->add_pathenv( 'PYTHONPATH', $sp ) if -d $sp;
-    }
+    my @sp_dirs;
+    File::Find::find(
+        {   no_chdir => 1,
+            wanted   => sub {
+                return unless -f $_ && m{[/\\]mesonbuild[/\\]__init__\.py\z};
+                push @sp_dirs, dirname( dirname($_) );
+            }
+        },
+        $ctx->stage_dir
+    );
+    @sp_dirs = Xeno::Util::dedup_first(@sp_dirs);
+    die "Could not locate installed mesonbuild package under '" . $ctx->stage_dir . "'\n" unless @sp_dirs;
+    $ctx->add_pathenv( 'PYTHONPATH', @sp_dirs );
 };
 on_test sub ($ctx) {
     $ctx->run( 'meson', '--version' );
