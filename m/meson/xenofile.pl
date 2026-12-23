@@ -51,7 +51,14 @@ on_install sub ($ctx) {
     my $py = $ctx->tool_bin('python') // ( $ctx->is_windows ? 'python' : 'python3' );
     $ctx->set_env( PYTHONPATH => $ctx->stage_dir );
     $ctx->run_src( $py, '-m', 'pip', 'install', '--target=' . $ctx->stage_dir, '.' );
-    $ctx->add_pathenv( PYTHONPATH => $ctx->stage_dir );
+
+    # Expose staged Python modules to receipt environment
+    for my $sp (
+        bsd_glob( File::Spec->catdir( $ctx->stage_dir, 'lib*',  'python*', '*-packages' ) ),
+        bsd_glob( File::Spec->catdir( $ctx->stage_dir, 'local', 'lib*',    'python*', '*-packages' ) )
+    ) {
+        $ctx->add_pathenv( 'PYTHONPATH', $sp ) if -d $sp;
+    }
 };
 on_test sub ($ctx) {
     $ctx->run( 'meson', '--version' );
