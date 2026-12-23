@@ -46,7 +46,11 @@ on_install sub ($ctx) {
     my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
     make_path($bin);
     my $zz = File::Spec->catfile( $alone2, '_o', '7zz' );
-    copy( $zz, File::Spec->catfile( $bin, '7zz' ) ) or die "copy failed: $!" if -f $zz;
+    if ( -f $zz ) {
+        my $dst = File::Spec->catfile( $bin, '7zz' );
+        copy( $zz, $dst ) or die "copy failed: $!";
+        chmod 0755, $dst;
+    }
     $ctx->run_in( $bin, 'ln', '-sf', '7zz', '7z' );
 };
 on_test sub ($ctx) {
