@@ -29,6 +29,27 @@ on_install sub ($ctx) {
     # Bypass "select" function check
     Xeno::Util::write_text( File::Spec->catfile( $ctx->src_dir, 'tests', 'select.c' ), "int main(int argc, char **argv) { return 0; }\n" );
     #
+    # Prevent autotools regeneration on minimal/clock-skewed builders (no autoheader/autoreconf).
+    my $now = time;
+    for my $f (
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'aclocal.m4' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'configure' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'config.hin' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'lib', 'config.hin' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'Makefile.in' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, '*', 'Makefile.in' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, '*', '*', 'Makefile.in' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'doc', '*.info*' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'doc', '*.1' ) ),
+        bsd_glob( File::Spec->catfile( $ctx->src_dir, 'doc', 'stamp-vti' ) ),
+    ) {
+        utime $now, $now, $f if -f $f;
+    }
+    $ctx->set_env( AUTOHEADER => 'true' );
+    $ctx->set_env( AUTORECONF => 'true' );
+    $ctx->set_env( AUTOMAKE   => 'true' );
+    $ctx->set_env( ACLOCAL    => 'true' );
+    #
     if ( $ctx->is_linux ) {
 
         # Fix gnulib freadahead.c on newer glibc

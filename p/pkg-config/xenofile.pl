@@ -38,7 +38,15 @@ on_install sub ($ctx) {
         '--disable-werror',     '--disable-compile-warnings', '--disable-debug', '--disable-host-tool',
         '--with-internal-glib', '--with-pc-path=' . join( ':', @pcpath )
     );
-    $ctx->autotools_install( \@configs, cflags => [ '-Wno-int-conversion', '-std=gnu99' ] );
+    my @cflags = ( '-Wno-int-conversion', '-std=gnu99' );
+    my @ldflags;
+    if ( $ctx->abi->os eq 'openbsd' ) {
+        # OpenBSD: iconv lives in ports libiconv (not in base libc on this runner config).
+        push @configs, '--with-libiconv=gnu';
+        push @cflags,  '-I/usr/local/include';
+        push @ldflags, '-L/usr/local/lib';
+    }
+    $ctx->autotools_install( \@configs, cflags => \@cflags, ( @ldflags ? ( ldflags => \@ldflags ) : () ) );
 };
 on_test sub ($ctx) {
     $ctx->run( 'pkg-config', '--version' );
