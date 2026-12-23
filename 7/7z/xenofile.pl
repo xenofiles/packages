@@ -54,20 +54,20 @@ on_install sub ($ctx) {
         my $threads_c = File::Spec->catfile( $ctx->src_dir, 'C', 'Threads.c' );
         if ( -f $threads_c ) {
             my $tc = Xeno::Util::read_bytes($threads_c);
-            $tc =~ s/pthread_attr_setaffinity_np\s*\([^;]*\)/((void)(cpuSet), 0)/g;
+            $tc =~ s/\bpthread_attr_setaffinity_np\s*(\((?:[^()]+|(?1))*\))/((void)(cpuSet), 0)/g;
             Xeno::Util::write_bytes( $threads_c, $tc );
         }
         my $sys_h = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'System.h' );
         if ( -f $sys_h ) {
             my $sh = Xeno::Util::read_bytes($sys_h);
-            $sh =~ s/CPU_COUNT\s*\([^)]+\)/1/g;
-            $sh =~ s/sched_setaffinity\s*\([^)]+\)/-1/g;
+            $sh =~ s/\bCPU_COUNT\s*(\((?:[^()]+|(?1))*\))/1/g;
+            $sh =~ s/\bsched_setaffinity\s*(\((?:[^()]+|(?1))*\))/-1/g;
             Xeno::Util::write_bytes( $sys_h, $sh );
         }
         my $sys_cpp = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'System.cpp' );
         if ( -f $sys_cpp ) {
             my $sc = Xeno::Util::read_bytes($sys_cpp);
-            $sc =~ s/sched_getaffinity\s*\([^)]+\)/-1/g;
+            $sc =~ s/\bsched_getaffinity\s*(\((?:[^()]+|(?1))*\))/-1/g;
             if ( $ctx->is_bsd ) {
                 my $shim = <<'CPP';
 #include <unistd.h>
