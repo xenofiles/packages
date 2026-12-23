@@ -1,3 +1,4 @@
+use lib '../../../Xeno.pm/lib';
 use v5.40;
 use File::Copy qw[copy];
 use File::Path qw[make_path];
@@ -12,13 +13,11 @@ license 'LGPL-2.1-or-later';
 add_urls( archive => 'https://github.com/xmake-mirror/7zip/releases/download/$(version)/7z$(version)-x64.zip' );
 add_version '19.00' => sub ($ctx) {
     if ( $ctx->is_windows ) {
-        my $suf = $ctx->is_arch(qw[a64 arm64]) ? 'arm64' : $ctx->is_arch(qw[x64 x86_64]) ? 'x64' : 'x86';
+        my $suf = $ctx->is_arch('x86') ? 'x86' : 'x64';
         my %sha = (
-            x64   => 'fc21cf510d70a69bfa8e5b0449fe0a054fb76e2f8bd568364821f319c8b1d86d',
-            x86   => 'f84fab081a2d8a6b5868a2eaf01cd56017363fb24560259cea80567f8062334f',
-            arm64 => undef
+            x64 => 'fc21cf510d70a69bfa8e5b0449fe0a054fb76e2f8bd568364821f319c8b1d86d',
+            x86 => 'f84fab081a2d8a6b5868a2eaf01cd56017363fb24560259cea80567f8062334f'
         );
-        return unless exists $sha{$suf} && defined $sha{$suf};
         return {
             url              => "https://github.com/xmake-mirror/7zip/releases/download/19.00/7z19.00-$suf.zip",
             sha256           => $sha{$suf},
@@ -27,12 +26,6 @@ add_version '19.00' => sub ($ctx) {
         };
     }
     return { git_url => 'https://github.com/xmake-mirror/7zip.git', ref => '21.02', driver => 'custom' };
-};
-on_check sub ($ctx) {
-
-    # Windows uses the official prebuilt archive; source build (makefile.gcc, gmake) is supported on macOS/Linux/BSD.
-    return 1 if $ctx->is_windows || $ctx->is_plat(qw[macosx linux bsd]);
-    die "7z is unsupported on this platform (no prebuilt/source build configured)\n";
 };
 on_install sub ($ctx) {
     my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
@@ -48,22 +41,52 @@ on_install sub ($ctx) {
         $txt =~ s/([\s=])-s(?=\s|\z)/$1/gm if $ctx->is_apple;
         Xeno::Util::write_bytes( $makefile, $txt );
     }
-
-    # Cygwin compatibility patch for pthread affinity attribute extension
-    if ( $ctx->is_plat('cygwin') ) {
+    if ( $ctx->is_bsd || $ctx->is_plat('cygwin') ) {
+        my $threads_h = File::Spec->catfile( $ctx->src_dir, 'C', 'Threads.h' );
+        if ( -f $threads_h ) {
+            my $th = Xeno::Util::read_bytes($threads_h);
+            $th =~ s/typedef\s+cpu_set_t\s+CCpuSet\s*;/typedef int CCpuSet;/g;
+            $th =~ s/CPU_ZERO\s*\(([^)]+)\)/(*($1) = 0)/g;
+            $th =~ s/CPU_SET\s*\([^,]+,\s*([^)]+)\)/(*($1) = 1)/g;
+            $th =~ s/CPU_ISSET\s*\([^)]+\)/(1)/g;
+            Xeno::Util::write_bytes( $threads_h, $th );
+        }
         my $threads_c = File::Spec->catfile( $ctx->src_dir, 'C', 'Threads.c' );
         if ( -f $threads_c ) {
-            my $t_txt = Xeno::Util::read_bytes($threads_c);
-            $t_txt =~ s/pthread_attr_setaffinity_np/0\/\*/g;    # stub out or bypass if unexposed
-            Xeno::Util::write_bytes( $threads_c, $t_txt );
+            my $tc = Xeno::Util::read_bytes($threads_c);
+            $tc =~ s/pthread_attr_setaffinity_np\s*\([^;]*\)/((void)(cpuSet), 0)/g;
+            Xeno::Util::write_bytes( $threads_c, $tc );
         }
     }
-    my $make_bin = $ctx->tool_bin('gmake') // $ctx->tool_bin('make') // 'gmake';
-    my $alone2   = File::Spec->catdir( $ctx->src_dir, 'CPP', '7zip', 'Bundles', 'Alone2' );
+    if ( $ctx->is_bsd ) {
+        my $cpu_arch = File::Spec->catfile( $ctx->src_dir, 'C', 'CpuArch.c' );
+        if ( -f $cpu_arch ) {
+            my $ca = Xeno::Util::read_bytes($cpu_arch);
+            $ca =~ s/#include\s+<sys\/auxv\.h>//g;
+            $ca =~ s/#include\s+<asm\/hwcap\.h>//g;
+            $ca =~ s/#define\s+USE_HWCAP\b/#undef USE_HWCAP/g;
+            Xeno::Util::write_bytes( $cpu_arch, $ca );
+        }
+        my $sys_cpp = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'System.cpp' );
+        if ( -f $sys_cpp ) {
+            my $sc = Xeno::Util::read_bytes($sys_cpp);
+            $sc =~ s/#include\s+<sys\/sysinfo\.h>/#include <unistd.h>/g;
+            $sc =~ s/^(bool\s+GetRamSize\s*\(\s*UInt64\s*&\s*(\w+)\s*\)\s*\{).*?^\}/
+                "$1\n#ifdef _SC_PHYS_PAGES\n  long pages = sysconf(_SC_PHYS_PAGES);\n  long ps = sysconf(_SC_PAGESIZE);\n  if (pages > 0 && ps > 0) { $2 = (UInt64)pages * (UInt64)ps; return true; }\n#endif\n  return false;\n}"
+            /ems;
+            Xeno::Util::write_bytes( $sys_cpp, $sc );
+        }
+    }
+    my $make_bin = $ctx->is_bsd ? ( $ctx->tool_bin('gmake') // $ctx->tool_bin('make') // 'gmake' ) :
+        ( $ctx->tool_bin('make') // $ctx->tool_bin('gmake') // 'make' );
+    my $alone2 = File::Spec->catdir( $ctx->src_dir, 'CPP', '7zip', 'Bundles', 'Alone2' );
     $ctx->run_in( $alone2, $make_bin, '-j' . $ctx->jobs, '-f', 'makefile.gcc' );
-    my $zz  = File::Spec->catfile( $alone2, '_o', '7zz' );
-    my $dst = File::Spec->catfile( $bin,    '7zz' );
+    my $zz = File::Spec->catfile( $alone2, '_o', '7zz' );
+    $zz .= '.exe' if !-f $zz && -f "$zz.exe";
     die "Expected built binary '$zz' not found\n" unless -f $zz;
+    my $ext = ( $zz =~ /\.exe\z/i ) ? '.exe' : '';
+    my $dst = File::Spec->catfile( $bin, "7zz$ext" );
+
     if ( $ctx->is_posix ) {
         $ctx->run_in( $bin, 'install', '-m', '0755', $zz, $dst );
     }
@@ -71,10 +94,12 @@ on_install sub ($ctx) {
         copy( $zz, $dst )        or die "copy '$zz' -> '$dst' failed: $!\n";
         chmod( 0755, $dst ) == 1 or die "chmod 0755 '$dst' failed: $!\n";
     }
-    $ctx->run_in( $bin, 'ln', '-sf', '7zz', '7z' );
+    $ctx->run_in( $bin, 'ln', '-sf', "7zz$ext", "7z$ext" );
 };
 on_test sub ($ctx) {
-    my $exe = File::Spec->catfile( $ctx->stage_dir, 'bin', $ctx->is_windows ? '7z.exe' : '7z' );
+    my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
+    my $exe = File::Spec->catfile( $bin, $ctx->is_windows ? '7z.exe' : '7z' );
+    $exe .= '.exe' if $ctx->is_plat('cygwin') && !-e $exe && -e "$exe.exe";
     die "Missing staged executable '$exe'\n" unless -e $exe;
     if ( !$ctx->is_windows && !-x $exe ) {
         my $mode = sprintf( '%04o', ( ( stat($exe) )[2] // 0 ) & 07777 );
