@@ -23,6 +23,8 @@ add_extsources 'apt::m4', 'pacman::m4', when => { host => 'linux' };
 #
 on_check sub ($ctx) {
     die "m4 only supports macosx, linux, msys, cygwin, or bsd\n" unless $ctx->is_plat(qw[macosx linux msys cygwin bsd]);
+    # GNU m4's autotools build is not supported for native Windows toolchains; use msys/cygwin.
+    die "m4 is unsupported on native Windows (use msys/cygwin)\n" if $ctx->abi->os eq 'windows';
 };
 on_install sub ($ctx) {
 
