@@ -28,30 +28,42 @@ add_version '19.00' => sub ($ctx) {
     }
     return { git_url => 'https://github.com/xmake-mirror/7zip.git', ref => '21.02', driver => 'custom' };
 };
+on_check sub ($ctx) {
+
+    # Windows uses the official prebuilt archive; source build (makefile.gcc, gmake) is supported on macOS/Linux/BSD.
+    return 1 if $ctx->is_windows || $ctx->is_plat(qw[macosx linux bsd]);
+    die "7z is unsupported on this platform (no prebuilt/source build configured)\n";
+};
 on_install sub ($ctx) {
     my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
     make_path($bin);
-    #
     if ( $ctx->is_windows ) {
         Xeno::Util::copy_tree( $ctx->src_dir, $bin );
         return;
     }
-    #
     my $makefile = File::Spec->catfile( $ctx->src_dir, 'CPP', '7zip', '7zip_gcc.mak' );
     if ( -f $makefile ) {
         my $txt = Xeno::Util::read_bytes($makefile);
         $txt =~ s/CFLAGS_WARN_WALL = -Wall -Werror -Wextra/CFLAGS_WARN_WALL = -Wall -Wextra/g;
-        $txt =~ s/-s\b//g if $ctx->is_apple;                                                     # avoid obsolete ld -s warning on macOS
+        $txt =~ s/([\s=])-s(?=\s|\z)/$1/gm if $ctx->is_apple;
         Xeno::Util::write_bytes( $makefile, $txt );
     }
-    #
-    my $alone2 = File::Spec->catdir( $ctx->src_dir, 'CPP', '7zip', 'Bundles', 'Alone2' );
-    $ctx->run_in( $alone2, 'make', '-j' . $ctx->jobs, '-f', 'makefile.gcc' );
-    #
+
+    # Cygwin compatibility patch for pthread affinity attribute extension
+    if ( $ctx->is_plat('cygwin') ) {
+        my $threads_c = File::Spec->catfile( $ctx->src_dir, 'C', 'Threads.c' );
+        if ( -f $threads_c ) {
+            my $t_txt = Xeno::Util::read_bytes($threads_c);
+            $t_txt =~ s/pthread_attr_setaffinity_np/0\/\*/g;    # stub out or bypass if unexposed
+            Xeno::Util::write_bytes( $threads_c, $t_txt );
+        }
+    }
+    my $make_bin = $ctx->tool_bin('gmake') // $ctx->tool_bin('make') // 'gmake';
+    my $alone2   = File::Spec->catdir( $ctx->src_dir, 'CPP', '7zip', 'Bundles', 'Alone2' );
+    $ctx->run_in( $alone2, $make_bin, '-j' . $ctx->jobs, '-f', 'makefile.gcc' );
     my $zz  = File::Spec->catfile( $alone2, '_o', '7zz' );
     my $dst = File::Spec->catfile( $bin,    '7zz' );
     die "Expected built binary '$zz' not found\n" unless -f $zz;
-    #
     if ( $ctx->is_posix ) {
         $ctx->run_in( $bin, 'install', '-m', '0755', $zz, $dst );
     }
@@ -62,11 +74,10 @@ on_install sub ($ctx) {
     $ctx->run_in( $bin, 'ln', '-sf', '7zz', '7z' );
 };
 on_test sub ($ctx) {
-    my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
-    my $exe = File::Spec->catfile( $bin, $ctx->is_windows ? '7z.exe' : '7z' );
+    my $exe = File::Spec->catfile( $ctx->stage_dir, 'bin', $ctx->is_windows ? '7z.exe' : '7z' );
     die "Missing staged executable '$exe'\n" unless -e $exe;
     if ( !$ctx->is_windows && !-x $exe ) {
-        my $mode = sprintf( '%04o', ( stat($exe) )[2] & 07777 );
+        my $mode = sprintf( '%04o', ( ( stat($exe) )[2] // 0 ) & 07777 );
         die "Staged executable '$exe' is not executable (mode=$mode)\n";
     }
     $ctx->run( $exe, '--help' );
