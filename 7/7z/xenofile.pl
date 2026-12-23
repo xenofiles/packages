@@ -29,32 +29,45 @@ add_version '19.00' => sub ($ctx) {
     return { git_url => 'https://github.com/xmake-mirror/7zip.git', ref => '21.02', driver => 'custom' };
 };
 on_install sub ($ctx) {
+    my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
+    make_path($bin);
+    #
     if ( $ctx->is_windows ) {
-        my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
-        make_path($bin);
         Xeno::Util::copy_tree( $ctx->src_dir, $bin );
         return;
     }
+    #
     my $makefile = File::Spec->catfile( $ctx->src_dir, 'CPP', '7zip', '7zip_gcc.mak' );
     if ( -f $makefile ) {
         my $txt = Xeno::Util::read_bytes($makefile);
         $txt =~ s/CFLAGS_WARN_WALL = -Wall -Werror -Wextra/CFLAGS_WARN_WALL = -Wall -Wextra/g;
+        $txt =~ s/-s\b//g if $ctx->is_apple;                                                     # avoid obsolete ld -s warning on macOS
         Xeno::Util::write_bytes( $makefile, $txt );
     }
+    #
     my $alone2 = File::Spec->catdir( $ctx->src_dir, 'CPP', '7zip', 'Bundles', 'Alone2' );
     $ctx->run_in( $alone2, 'make', '-j' . $ctx->jobs, '-f', 'makefile.gcc' );
-    my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
-    make_path($bin);
-    my $zz = File::Spec->catfile( $alone2, '_o', '7zz' );
-    if ( -f $zz ) {
-        my $dst = File::Spec->catfile( $bin, '7zz' );
-        copy( $zz, $dst ) or die "copy failed: $!";
-        chmod 0755, $dst;
+    #
+    my $zz  = File::Spec->catfile( $alone2, '_o', '7zz' );
+    my $dst = File::Spec->catfile( $bin,    '7zz' );
+    die "Expected built binary '$zz' not found\n" unless -f $zz;
+    #
+    if ( $ctx->is_posix ) {
+        $ctx->run_in( $bin, 'install', '-m', '0755', $zz, $dst );
+    }
+    else {
+        copy( $zz, $dst )        or die "copy '$zz' -> '$dst' failed: $!\n";
+        chmod( 0755, $dst ) == 1 or die "chmod 0755 '$dst' failed: $!\n";
     }
     $ctx->run_in( $bin, 'ln', '-sf', '7zz', '7z' );
 };
 on_test sub ($ctx) {
-    my $exe = File::Spec->catfile( $ctx->stage_dir, 'bin', $ctx->is_windows ? '7z.exe' : '7z' );
-    $exe = '7z' unless -f $exe;
+    my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
+    my $exe = File::Spec->catfile( $bin, $ctx->is_windows ? '7z.exe' : '7z' );
+    die "Missing staged executable '$exe'\n" unless -e $exe;
+    if ( !$ctx->is_windows && !-x $exe ) {
+        my $mode = sprintf( '%04o', ( stat($exe) )[2] & 07777 );
+        die "Staged executable '$exe' is not executable (mode=$mode)\n";
+    }
     $ctx->run( $exe, '--help' );
 };
