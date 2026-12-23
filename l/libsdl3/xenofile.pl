@@ -59,7 +59,7 @@ add_recommends 'egl-headers', 'opengl-headers', when => sub ($ctx) { !$ctx->is_w
 add_cxflags '-sUSE_SDL=0', when => { plat => 'wasm' };
 #
 my sub _is_unix_desktop ($ctx) {
-    return $ctx->is_plat(qw[linux bsd]) || ( $ctx->is_cross && !$ctx->is_windows && !$ctx->is_apple && !$ctx->is_android && !$ctx->is_wasm );
+    return $ctx->is_plat(qw[linux bsd cygwin]) || ( $ctx->is_cross && !$ctx->is_windows && !$ctx->is_apple && !$ctx->is_android && !$ctx->is_wasm );
 }
 #
 on_load sub ($ctx) {
@@ -127,7 +127,7 @@ on_install sub ($ctx) {
     );
     if ( _is_unix_desktop($ctx) ) {
         push @configs, '-DSDL_X11=' . ( $ctx->option('x11') ? 'ON' : 'OFF' ), '-DSDL_X11_SHARED=' . ( $ctx->option('x11_shared') ? 'ON' : 'OFF' ),
-            '-DSDL_X11_XTEST=OFF', '-DSDL_WAYLAND=' . ( $ctx->option('wayland') ? 'ON' : 'OFF' ),
+            '-DSDL_X11_XTEST=OFF', '-DSDL_X11_XSCRNSAVER=OFF', '-DSDL_WAYLAND=' . ( $ctx->option('wayland') ? 'ON' : 'OFF' ),
             '-DSDL_WAYLAND_SHARED=' . ( $ctx->option('wayland_shared') ? 'ON' : 'OFF' );
     }
     elsif ( $ctx->is_plat('cygwin') ) {
