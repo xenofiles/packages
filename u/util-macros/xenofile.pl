@@ -8,7 +8,8 @@ license 'MIT';
 driver 'autotools';
 #
 add_urls 'https://xorg.freedesktop.org/archive/individual/util/util-macros-$(version).tar.gz';
-add_version '1.20.2' => '4840dd67634f19b22a014a511679093aa899479e0a02a4fc3608d4b3970b5514';
+add_version '1.20.2' => 'f642f8964d81acdf06653fdf9dbc210c43ce4bd308bd644a8d573148d0ced76b';
 #
-add_extsources 'pkgconfig::xorg-macros', 'apt::xutils-dev', when => { plat => 'linux' };
-add_extsources 'brew::util-macros', when => { plat => 'macosx' };
+add_extsources 'pkgconfig::xorg-macros', when => sub ($ctx) { !$ctx->is_windows };
+add_extsources 'apt::xutils-dev',        when => { plat => 'linux' };
+add_extsources 'brew::util-macros',      when => { plat => 'macosx' };
