@@ -57,6 +57,40 @@ on_install sub ($ctx) {
             $tc =~ s/pthread_attr_setaffinity_np\s*\([^;]*\)/((void)(cpuSet), 0)/g;
             Xeno::Util::write_bytes( $threads_c, $tc );
         }
+        my $sys_h = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'System.h' );
+        if ( -f $sys_h ) {
+            my $sh = Xeno::Util::read_bytes($sys_h);
+            $sh =~ s/CPU_COUNT\s*\([^)]+\)/1/g;
+            $sh =~ s/sched_setaffinity\s*\([^)]+\)/-1/g;
+            Xeno::Util::write_bytes( $sys_h, $sh );
+        }
+        my $sys_cpp = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'System.cpp' );
+        if ( -f $sys_cpp ) {
+            my $sc = Xeno::Util::read_bytes($sys_cpp);
+            $sc =~ s/sched_getaffinity\s*\([^)]+\)/-1/g;
+            if ( $ctx->is_bsd ) {
+                my $shim = <<'CPP';
+#include <unistd.h>
+struct xeno_sysinfo { unsigned long long totalram; unsigned mem_unit; };
+static inline int xeno_sysinfo_fn(struct xeno_sysinfo *info) {
+#ifdef _SC_PHYS_PAGES
+  long pages = sysconf(_SC_PHYS_PAGES);
+  long ps = sysconf(_SC_PAGESIZE);
+  if (pages > 0 && ps > 0) {
+    info->totalram = (unsigned long long)pages;
+    info->mem_unit = (unsigned)ps;
+    return 0;
+  }
+#endif
+  return -1;
+}
+CPP
+                $sc =~ s/#include\s+<sys\/sysinfo\.h>/$shim/g;
+                $sc =~ s/\bstruct\s+sysinfo\b/struct xeno_sysinfo/g;
+                $sc =~ s/::sysinfo\s*\(/xeno_sysinfo_fn(/g;
+            }
+            Xeno::Util::write_bytes( $sys_cpp, $sc );
+        }
     }
     if ( $ctx->is_bsd ) {
         my $cpu_arch = File::Spec->catfile( $ctx->src_dir, 'C', 'CpuArch.c' );
@@ -66,15 +100,6 @@ on_install sub ($ctx) {
             $ca =~ s/#include\s+<asm\/hwcap\.h>//g;
             $ca =~ s/#define\s+USE_HWCAP\b/#undef USE_HWCAP/g;
             Xeno::Util::write_bytes( $cpu_arch, $ca );
-        }
-        my $sys_cpp = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'System.cpp' );
-        if ( -f $sys_cpp ) {
-            my $sc = Xeno::Util::read_bytes($sys_cpp);
-            $sc =~ s/#include\s+<sys\/sysinfo\.h>/#include <unistd.h>/g;
-            $sc =~ s/^(bool\s+GetRamSize\s*\(\s*UInt64\s*&\s*(\w+)\s*\)\s*\{).*?^\}/
-                "$1\n#ifdef _SC_PHYS_PAGES\n  long pages = sysconf(_SC_PHYS_PAGES);\n  long ps = sysconf(_SC_PAGESIZE);\n  if (pages > 0 && ps > 0) { $2 = (UInt64)pages * (UInt64)ps; return true; }\n#endif\n  return false;\n}"
-            /ems;
-            Xeno::Util::write_bytes( $sys_cpp, $sc );
         }
     }
     my $make_bin = $ctx->is_bsd ? ( $ctx->tool_bin('gmake') // $ctx->tool_bin('make') // 'gmake' ) :
