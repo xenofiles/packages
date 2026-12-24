@@ -220,8 +220,8 @@ on_install sub ($ctx) {
     $ctx->add_include_dirs( File::Spec->catdir( $stage, 'include', $inc_sub ) );
 };
 on_test sub ($ctx) {
-    $ctx->run( 'python', '--version' );
-    $ctx->run( 'python', '-c', 'import pip, setuptools, wheel' );
+    $ctx->run_in( $ctx->stage_dir, 'python', '--version' );
+    $ctx->run_in( $ctx->stage_dir, 'python', '-c', 'import pip, setuptools, wheel' );
     if ( $ctx->kind ne 'binary' && !$ctx->option('headeronly') ) {
         $ctx->has_cfuncs( 'PyModule_New', includes => 'Python.h' ) or die "PyModule_New link test failed\n";
     }
