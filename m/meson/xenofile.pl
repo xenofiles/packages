@@ -2,6 +2,7 @@ use File::Glob qw[bsd_glob];
 use File::Spec;
 use File::Basename qw[dirname];
 use File::Find;
+use Xeno::Tool::Python;
 use xenofile;
 #
 name 'meson';
@@ -52,17 +53,11 @@ add_versions
 add_tool_deps 'python@^3.0';
 #
 on_install sub ($ctx) {
-    my $py = $ctx->tool_bin('python') // ( $ctx->is_windows ? 'python' : 'python3' );
-    my ($purelib) = do {
-        local %ENV = %{ $ctx->env };
-        Xeno::Util::capture_cmd( $py, '-c', 'import sysconfig; print(sysconfig.get_path("purelib"))' );
-    };
-    $purelib = defined($purelib) ? ( $purelib =~ s/\s+\z//r ) : '';
-    $ctx->prepend_env_path( 'PYTHONPATH', $purelib, $ctx->stage_dir ) if $purelib ne '';
-    $ctx->prepend_env_path( 'PYTHONPATH', $ctx->stage_dir )             if $purelib eq '';
+    my $pytool    = Xeno::Tool::Python->new;
+    my $py        = $pytool->python_bin($ctx);
+    my $is_win_py = $pytool->is_windows_python( $ctx, $py );
     $ctx->mark_as_pathenv('PYTHONPATH');
-    $ctx->add_pathenv( 'PYTHONPATH', ( $purelib ne '' ? $purelib : () ), '.' );
-    $ctx->run_src( $py, '-m', 'pip', 'install', '--target=' . $ctx->stage_dir, '.' );
+    $pytool->pip_install( $ctx, $ctx->stage_dir, '.' );
     my @sp_dirs;
     File::Find::find(
         {   no_chdir => 1,
@@ -75,7 +70,12 @@ on_install sub ($ctx) {
     );
     @sp_dirs = Xeno::Util::dedup_first(@sp_dirs);
     die "Could not locate installed mesonbuild package under '" . $ctx->stage_dir . "'\n" unless @sp_dirs;
-    $ctx->add_pathenv( 'PYTHONPATH', @sp_dirs );
+    if ($is_win_py) {
+        $ctx->set_receipt_env( 'PYTHONPATH', join( ';', map { $pytool->path_for_python( $_, true ) } @sp_dirs ) );
+    }
+    else {
+        $ctx->add_pathenv( 'PYTHONPATH', @sp_dirs );
+    }
 };
 on_test sub ($ctx) {
     $ctx->run( 'meson', '--version' );
