@@ -3,6 +3,7 @@ use xenofile;
 use File::Glob qw[bsd_glob];
 use File::Path qw[make_path];
 use File::Spec;
+use File::Basename;
 use File::Temp qw[tempfile];
 #
 name 'openssl';
@@ -215,6 +216,7 @@ on_install sub ($ctx) {
     }
     #
     push @configs, '-std=gnu11';
+    push @configs, 'no-asm' if $ctx->is_plat('openbsd');
     if ( $ctx->is_mingw && $ctx->is_shared ) {
         make_path( File::Spec->catdir( $ctx->src_dir, 'fuzz' ) );
     }
@@ -255,7 +257,30 @@ on_install sub ($ctx) {
             );
         unshift @configs, $target;
         push @configs, '-DOPENSSL_NO_HEARTBEATS', 'no-threads' if $ctx->is_cross || $ctx->is_plat('android');
-        $ctx->run_src( $^X, './Configure', @configs );
+        my $cfg_perl = $^X;
+        if ( $ctx->is_mingw ) {
+            my @cands;
+            require Xeno::Capabilities;
+            my $caps = Xeno::Capabilities->new( host_abi => $ctx->host_abi, env => $ctx->env );
+            if ( my $sh = $ctx->find_tool('sh') // $caps->sh_bin ) {
+                my $sdir = File::Basename::dirname($sh);
+                push @cands, File::Spec->catfile( $sdir, 'perl.exe' ),
+                    File::Spec->catfile( File::Basename::dirname($sdir), 'usr', 'bin', 'perl.exe' );
+            }
+            for my $pf ( grep { defined && $_ ne '' } $ENV{ProgramFiles}, $ENV{'ProgramFiles(x86)'} ) {
+                push @cands, File::Spec->catfile( $pf, 'Git', 'usr', 'bin', 'perl.exe' );
+            }
+            push @cands, 'C:\\msys64\\usr\\bin\\perl.exe';
+            for my $p (@cands) {
+                next unless defined $p && -f $p;
+                my ( $osname, $rc ) = Xeno::Util::capture_cmd( $p, '-e', 'print $^O' );
+                if ( $rc == 0 && ( $osname // '' ) =~ /\A(?:msys|cygwin)\z/ ) {
+                    $cfg_perl = Xeno::Util::win_short_path($p) =~ s{\\}{/}gr;
+                    last;
+                }
+            }
+        }
+        $ctx->run_src( $cfg_perl, './Configure', @configs );
     }
     else {
         my $sh = $ctx->find_tool('sh') // '/bin/sh';
@@ -278,6 +303,7 @@ on_test sub ($ctx) {
     $ctx->check_csnippets(
         <<~'C',
             #include <openssl/ssl.h>
+            #include <openssl/evp.h>
             int main(void) {
                 SSL_library_init();
                 SSL_load_error_strings();
@@ -287,9 +313,13 @@ on_test sub ($ctx) {
                 if (!ssl) { SSL_CTX_free(ctx); return 1; }
                 SSL_free(ssl);
                 SSL_CTX_free(ctx);
+                unsigned char md[EVP_MAX_MD_SIZE];
+                unsigned int md_len = 0;
+                if (!EVP_Digest("abc", 3, md, &md_len, EVP_sha224(), NULL)) return 1;
                 return 0;
             }
             C
-        link => true
+        link => true,
+        run  => true
     );
 };
