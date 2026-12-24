@@ -1,3 +1,4 @@
+use lib '../../../Xeno.pm/lib';
 use xenofile;
 use File::Basename qw[basename dirname];
 use File::Copy     qw[copy];

@@ -1,3 +1,4 @@
+use lib '../../../Xeno.pm/lib';
 use v5.40;
 use File::Copy qw(copy);
 use File::Path qw(make_path);

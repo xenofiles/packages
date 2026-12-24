@@ -1,7 +1,8 @@
+use lib '../../../Xeno.pm/lib';
 use v5.40;
-use File::Spec ();
+use File::Spec;
 use xenofile;
-use Xeno::Util ();
+use Xeno::Util;
 name 'access_private';
 kind 'library';
 homepage 'https://github.com/martong/access_private';
