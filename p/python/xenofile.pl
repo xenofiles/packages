@@ -140,7 +140,7 @@ on_load sub ($ctx) {
     my $priv = $ctx->option('headeronly') ? true : false;
     my $ossl_spec
         = Xeno::Version::compare( $ver, '3.10' ) >= 0 ?
-        ( Xeno::Version::compare( $ver, '3.14.11' ) < 0 ? 'openssl@>=1.1.1-a,<4.0' : 'openssl@>=1.1.1-a' ) :
+        ( Xeno::Version::compare( $ver, '3.14.11' ) < 0 ? 'openssl@>=1.1.1a,<4.0' : 'openssl@>=1.1.1a' ) :
         'openssl@<4.0';
     $ossl_spec = "xeno::$ossl_spec" if $ctx->is_plat('openbsd');
     $ctx->add_requires( $ossl_spec,        private => $priv );
