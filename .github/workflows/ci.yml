@@ -1,5 +1,6 @@
 ---
 name: Recipes CI
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.recipe != '' && format('Recipes CI ({0})', inputs.recipe) || format('Recipes CI ({0})', github.event_name) }}
 on:
   pull_request: ~
   push: ~
@@ -21,6 +22,7 @@ jobs:
     outputs:
       has_targets: ${{ steps.detect.outputs.has_targets }}
       targets_b64: ${{ steps.detect.outputs.targets_b64 }}
+      label: ${{ steps.detect.outputs.label }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,7 +31,7 @@ jobs:
       - name: Resolve target xenofiles
         id: detect
         env:
-          INPUT_FILE: ${{ inputs.file }}
+          INPUT_RECIPE: ${{ inputs.recipe }}
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -58,7 +60,6 @@ jobs:
               for my $dir (sort glob("[a-z0-9_]")) {
                 next unless -d $dir;
                 push @found, sort glob("$dir/*/xenofile.pl");
-                #push @found, sort glob("$dir/*.pl");
               }
               return @found;
             };
@@ -114,19 +115,43 @@ jobs:
               }
             }
             print join("\n", @targets);
-          ' "$INPUT_FILE" "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA" "$BEFORE_SHA")"
+          ' "$INPUT_RECIPE" "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA" "$BEFORE_SHA")"
 
           if [ -n "$TARGETS" ]; then
             HAS_TARGETS="true"
             TARGETS_B64="$(printf '%s\n' "$TARGETS" | base64 -w 0)"
+            LABEL="$(printf '%s\n' "$TARGETS" | perl -ne '
+              chomp;
+              if (m{\A[a-z0-9_]/([^/]+)/}) { push @n, $1 }
+              elsif (m{\A[a-z0-9_]/([^/]+)\.pl\z}) { push @n, $1 }
+              else { push @n, $_ }
+              END {
+                print @n <= 3 ? join(", ", @n) : scalar(@n) . " recipes";
+              }
+            ')"
           else
             HAS_TARGETS="false"
             TARGETS_B64=""
+            LABEL="none"
           fi
 
-          echo "has_targets=$HAS_TARGETS" >> "$GITHUB_OUTPUT"
-          echo "targets_b64=$TARGETS_B64" >> "$GITHUB_OUTPUT"
-          echo "Resolved targets:"
+          {
+            echo "has_targets=$HAS_TARGETS"
+            echo "targets_b64=$TARGETS_B64"
+            echo "label=$LABEL"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Target Xenofiles (\`$LABEL\`)"
+            echo ""
+            if [ -n "$TARGETS" ]; then
+              printf '%s\n' "$TARGETS" | sed 's/^/- `/' | sed 's/$/`/'
+            else
+              echo "_None matched (skipping OS jobs)._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Resolved targets ($LABEL):"
           printf '%s\n' "${TARGETS:-<none - skipping OS jobs>}"
   dragonflybsd:
     name: DragonFly BSD
@@ -151,13 +176,57 @@ jobs:
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
-        FAILED=0
-        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-          echo "=== Testing $xf ==="
-          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-          xeno remove --all -y >/dev/null 2>&1 || true
-        done
-        exit $FAILED
+        perl -MMIME::Base64=decode_base64 -e '
+          use strict; use warnings;
+          $| = 1;
+          my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+          my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+          my @rows;
+          my $failed = 0;
+          my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+          for my $xf (@targets) {
+            print "=== Testing $xf ===\n";
+            my ($t0, $skip, $rc) = (time, 0, 1);
+            open my $old_err, ">&", \*STDERR;
+            open STDERR, ">&", \*STDOUT;
+            my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+            open STDERR, ">&", $old_err if $old_err;
+            close $old_err if $old_err;
+            if ($ok) {
+              while (my $line = <$fh>) {
+                print $line;
+                $skip = 1 if $line =~ /^SKIP: /;
+              }
+              close $fh;
+              $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+            }
+            my $dt = time - $t0;
+            my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+            $failed = 1 if $rc != 0;
+            print "$st: $xf (${dt}s)\n";
+            push @rows, [$xf, $st, "${dt}s"];
+            system("xeno remove --all -y >$null 2>&1");
+          }
+          my ($pass, $sk, $fl) = (
+            scalar(grep { $_->[1] eq "PASS" } @rows),
+            scalar(grep { $_->[1] eq "SKIP" } @rows),
+            scalar(grep { $_->[1] eq "FAIL" } @rows),
+          );
+          my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                 . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                 . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+          print "\n$md\n";
+          if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+            my $sum = $ENV{GITHUB_STEP_SUMMARY};
+            if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+              chomp(my $p = <$cfh> // "");
+              close $cfh;
+              $sum = $p if $p ne "";
+            }
+            if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+          }
+          exit $failed;
+        ' '${{ needs.filter.outputs.targets_b64 }}'
   freebsd:
     name: FreeBSD
     needs: filter
@@ -179,13 +248,57 @@ jobs:
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
-        FAILED=0
-        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-          echo "=== Testing $xf ==="
-          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-          xeno remove --all -y >/dev/null 2>&1 || true
-        done
-        exit $FAILED
+        perl -MMIME::Base64=decode_base64 -e '
+          use strict; use warnings;
+          $| = 1;
+          my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+          my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+          my @rows;
+          my $failed = 0;
+          my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+          for my $xf (@targets) {
+            print "=== Testing $xf ===\n";
+            my ($t0, $skip, $rc) = (time, 0, 1);
+            open my $old_err, ">&", \*STDERR;
+            open STDERR, ">&", \*STDOUT;
+            my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+            open STDERR, ">&", $old_err if $old_err;
+            close $old_err if $old_err;
+            if ($ok) {
+              while (my $line = <$fh>) {
+                print $line;
+                $skip = 1 if $line =~ /^SKIP: /;
+              }
+              close $fh;
+              $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+            }
+            my $dt = time - $t0;
+            my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+            $failed = 1 if $rc != 0;
+            print "$st: $xf (${dt}s)\n";
+            push @rows, [$xf, $st, "${dt}s"];
+            system("xeno remove --all -y >$null 2>&1");
+          }
+          my ($pass, $sk, $fl) = (
+            scalar(grep { $_->[1] eq "PASS" } @rows),
+            scalar(grep { $_->[1] eq "SKIP" } @rows),
+            scalar(grep { $_->[1] eq "FAIL" } @rows),
+          );
+          my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                 . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                 . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+          print "\n$md\n";
+          if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+            my $sum = $ENV{GITHUB_STEP_SUMMARY};
+            if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+              chomp(my $p = <$cfh> // "");
+              close $cfh;
+              $sum = $p if $p ne "";
+            }
+            if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+          }
+          exit $failed;
+        ' '${{ needs.filter.outputs.targets_b64 }}'
   linux:
     name: Linux
     needs: filter
@@ -210,13 +323,57 @@ jobs:
         fi
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
-        FAILED=0
-        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-          echo "=== Testing $xf ==="
-          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-          xeno remove --all -y >/dev/null 2>&1 || true
-        done
-        exit $FAILED
+        perl -MMIME::Base64=decode_base64 -e '
+          use strict; use warnings;
+          $| = 1;
+          my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+          my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+          my @rows;
+          my $failed = 0;
+          my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+          for my $xf (@targets) {
+            print "=== Testing $xf ===\n";
+            my ($t0, $skip, $rc) = (time, 0, 1);
+            open my $old_err, ">&", \*STDERR;
+            open STDERR, ">&", \*STDOUT;
+            my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+            open STDERR, ">&", $old_err if $old_err;
+            close $old_err if $old_err;
+            if ($ok) {
+              while (my $line = <$fh>) {
+                print $line;
+                $skip = 1 if $line =~ /^SKIP: /;
+              }
+              close $fh;
+              $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+            }
+            my $dt = time - $t0;
+            my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+            $failed = 1 if $rc != 0;
+            print "$st: $xf (${dt}s)\n";
+            push @rows, [$xf, $st, "${dt}s"];
+            system("xeno remove --all -y >$null 2>&1");
+          }
+          my ($pass, $sk, $fl) = (
+            scalar(grep { $_->[1] eq "PASS" } @rows),
+            scalar(grep { $_->[1] eq "SKIP" } @rows),
+            scalar(grep { $_->[1] eq "FAIL" } @rows),
+          );
+          my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                 . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                 . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+          print "\n$md\n";
+          if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+            my $sum = $ENV{GITHUB_STEP_SUMMARY};
+            if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+              chomp(my $p = <$cfh> // "");
+              close $cfh;
+              $sum = $p if $p ne "";
+            }
+            if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+          }
+          exit $failed;
+        ' '${{ needs.filter.outputs.targets_b64 }}'
   macos:
     name: macOS
     needs: filter
@@ -236,13 +393,57 @@ jobs:
         curl -L https://cpanmin.us | perl - --notest App::cpanminus Module::Build::Tiny
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
-        FAILED=0
-        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-          echo "=== Testing $xf ==="
-          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-          xeno remove --all -y >/dev/null 2>&1 || true
-        done
-        exit $FAILED
+        perl -MMIME::Base64=decode_base64 -e '
+          use strict; use warnings;
+          $| = 1;
+          my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+          my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+          my @rows;
+          my $failed = 0;
+          my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+          for my $xf (@targets) {
+            print "=== Testing $xf ===\n";
+            my ($t0, $skip, $rc) = (time, 0, 1);
+            open my $old_err, ">&", \*STDERR;
+            open STDERR, ">&", \*STDOUT;
+            my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+            open STDERR, ">&", $old_err if $old_err;
+            close $old_err if $old_err;
+            if ($ok) {
+              while (my $line = <$fh>) {
+                print $line;
+                $skip = 1 if $line =~ /^SKIP: /;
+              }
+              close $fh;
+              $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+            }
+            my $dt = time - $t0;
+            my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+            $failed = 1 if $rc != 0;
+            print "$st: $xf (${dt}s)\n";
+            push @rows, [$xf, $st, "${dt}s"];
+            system("xeno remove --all -y >$null 2>&1");
+          }
+          my ($pass, $sk, $fl) = (
+            scalar(grep { $_->[1] eq "PASS" } @rows),
+            scalar(grep { $_->[1] eq "SKIP" } @rows),
+            scalar(grep { $_->[1] eq "FAIL" } @rows),
+          );
+          my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                 . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                 . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+          print "\n$md\n";
+          if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+            my $sum = $ENV{GITHUB_STEP_SUMMARY};
+            if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+              chomp(my $p = <$cfh> // "");
+              close $cfh;
+              $sum = $p if $p ne "";
+            }
+            if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+          }
+          exit $failed;
+        ' '${{ needs.filter.outputs.targets_b64 }}'
   netbsd:
     name: NetBSD
     needs: filter
@@ -267,13 +468,57 @@ jobs:
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
-        FAILED=0
-        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-          echo "=== Testing $xf ==="
-          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-          xeno remove --all -y >/dev/null 2>&1 || true
-        done
-        exit $FAILED
+        perl -MMIME::Base64=decode_base64 -e '
+          use strict; use warnings;
+          $| = 1;
+          my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+          my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+          my @rows;
+          my $failed = 0;
+          my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+          for my $xf (@targets) {
+            print "=== Testing $xf ===\n";
+            my ($t0, $skip, $rc) = (time, 0, 1);
+            open my $old_err, ">&", \*STDERR;
+            open STDERR, ">&", \*STDOUT;
+            my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+            open STDERR, ">&", $old_err if $old_err;
+            close $old_err if $old_err;
+            if ($ok) {
+              while (my $line = <$fh>) {
+                print $line;
+                $skip = 1 if $line =~ /^SKIP: /;
+              }
+              close $fh;
+              $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+            }
+            my $dt = time - $t0;
+            my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+            $failed = 1 if $rc != 0;
+            print "$st: $xf (${dt}s)\n";
+            push @rows, [$xf, $st, "${dt}s"];
+            system("xeno remove --all -y >$null 2>&1");
+          }
+          my ($pass, $sk, $fl) = (
+            scalar(grep { $_->[1] eq "PASS" } @rows),
+            scalar(grep { $_->[1] eq "SKIP" } @rows),
+            scalar(grep { $_->[1] eq "FAIL" } @rows),
+          );
+          my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                 . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                 . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+          print "\n$md\n";
+          if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+            my $sum = $ENV{GITHUB_STEP_SUMMARY};
+            if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+              chomp(my $p = <$cfh> // "");
+              close $cfh;
+              $sum = $p if $p ne "";
+            }
+            if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+          }
+          exit $failed;
+        ' '${{ needs.filter.outputs.targets_b64 }}'
   openbsd:
     name: OpenBSD
     needs: filter
@@ -297,13 +542,57 @@ jobs:
         export PATH="$(dirname "$(perl -e 'print $^X')"):$(perl -MConfig -e 'print "$Config{sitebin}:$Config{scriptdir}:"' 2>/dev/null):$PATH"
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
-        FAILED=0
-        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-          echo "=== Testing $xf ==="
-          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-          xeno remove --all -y >/dev/null 2>&1 || true
-        done
-        exit $FAILED
+        perl -MMIME::Base64=decode_base64 -e '
+          use strict; use warnings;
+          $| = 1;
+          my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+          my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+          my @rows;
+          my $failed = 0;
+          my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+          for my $xf (@targets) {
+            print "=== Testing $xf ===\n";
+            my ($t0, $skip, $rc) = (time, 0, 1);
+            open my $old_err, ">&", \*STDERR;
+            open STDERR, ">&", \*STDOUT;
+            my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+            open STDERR, ">&", $old_err if $old_err;
+            close $old_err if $old_err;
+            if ($ok) {
+              while (my $line = <$fh>) {
+                print $line;
+                $skip = 1 if $line =~ /^SKIP: /;
+              }
+              close $fh;
+              $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+            }
+            my $dt = time - $t0;
+            my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+            $failed = 1 if $rc != 0;
+            print "$st: $xf (${dt}s)\n";
+            push @rows, [$xf, $st, "${dt}s"];
+            system("xeno remove --all -y >$null 2>&1");
+          }
+          my ($pass, $sk, $fl) = (
+            scalar(grep { $_->[1] eq "PASS" } @rows),
+            scalar(grep { $_->[1] eq "SKIP" } @rows),
+            scalar(grep { $_->[1] eq "FAIL" } @rows),
+          );
+          my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                 . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                 . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+          print "\n$md\n";
+          if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+            my $sum = $ENV{GITHUB_STEP_SUMMARY};
+            if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+              chomp(my $p = <$cfh> // "");
+              close $cfh;
+              $sum = $p if $p ne "";
+            }
+            if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+          }
+          exit $failed;
+        ' '${{ needs.filter.outputs.targets_b64 }}'
   windows:
     name: Windows
     needs: filter
@@ -333,13 +622,57 @@ jobs:
         rm -f /tmp/cpanmin.pl
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
-        FAILED=0
-        for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-          echo "=== Testing $xf ==="
-          if perl "$xf" --test --force --skip-unsupported; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-          xeno remove --all -y >/dev/null 2>&1 || true
-        done
-        exit $FAILED
+        perl -MMIME::Base64=decode_base64 -e '
+          use strict; use warnings;
+          $| = 1;
+          my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+          my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+          my @rows;
+          my $failed = 0;
+          my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+          for my $xf (@targets) {
+            print "=== Testing $xf ===\n";
+            my ($t0, $skip, $rc) = (time, 0, 1);
+            open my $old_err, ">&", \*STDERR;
+            open STDERR, ">&", \*STDOUT;
+            my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+            open STDERR, ">&", $old_err if $old_err;
+            close $old_err if $old_err;
+            if ($ok) {
+              while (my $line = <$fh>) {
+                print $line;
+                $skip = 1 if $line =~ /^SKIP: /;
+              }
+              close $fh;
+              $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+            }
+            my $dt = time - $t0;
+            my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+            $failed = 1 if $rc != 0;
+            print "$st: $xf (${dt}s)\n";
+            push @rows, [$xf, $st, "${dt}s"];
+            system("xeno remove --all -y >$null 2>&1");
+          }
+          my ($pass, $sk, $fl) = (
+            scalar(grep { $_->[1] eq "PASS" } @rows),
+            scalar(grep { $_->[1] eq "SKIP" } @rows),
+            scalar(grep { $_->[1] eq "FAIL" } @rows),
+          );
+          my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                 . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                 . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+          print "\n$md\n";
+          if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+            my $sum = $ENV{GITHUB_STEP_SUMMARY};
+            if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+              chomp(my $p = <$cfh> // "");
+              close $cfh;
+              $sum = $p if $p ne "";
+            }
+            if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+          }
+          exit $failed;
+        ' '${{ needs.filter.outputs.targets_b64 }}'
         CYGWIN_EOF
         else
           export PATH="/c/Strawberry/perl/site/bin:/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
@@ -355,20 +688,64 @@ jobs:
           fi
           curl -L https://cpanmin.us | perl - --notest App::cpanminus
           cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
-
-          FAILED=0
-          for xf in $(perl -MMIME::Base64=decode_base64 -e 'print decode_base64($ARGV[0])' '${{ needs.filter.outputs.targets_b64 }}'); do
-            xf="${xf//[$'\r\n']/}"
-            echo "=== Testing $xf ==="
-            if perl "$xf" --test --force --skip-unsupported $EXTRA_ARGS; then echo "PASS: $xf"; else echo "FAIL: $xf"; FAILED=1; fi
-            xeno remove --all -y >/dev/null 2>&1 || true
-          done
-          exit $FAILED
+          export EXTRA_ARGS
+          perl -MMIME::Base64=decode_base64 -e '
+                    use strict; use warnings;
+                    $| = 1;
+                    my @targets = grep { length } map { s/\r//gr } split /\n/, decode_base64($ARGV[0]);
+                    my @extra   = grep { length } split /\s+/, ($ENV{EXTRA_ARGS} // "");
+                    my @rows;
+                    my $failed = 0;
+                    my $null   = $^O eq "MSWin32" ? "NUL" : "/dev/null";
+                    for my $xf (@targets) {
+                      print "=== Testing $xf ===\n";
+                      my ($t0, $skip, $rc) = (time, 0, 1);
+                      open my $old_err, ">&", \*STDERR;
+                      open STDERR, ">&", \*STDOUT;
+                      my $ok = open my $fh, "-|", $^X, $xf, "--test", "--force", "--skip-unsupported", @extra;
+                      open STDERR, ">&", $old_err if $old_err;
+                      close $old_err if $old_err;
+                      if ($ok) {
+                        while (my $line = <$fh>) {
+                          print $line;
+                          $skip = 1 if $line =~ /^SKIP: /;
+                        }
+                        close $fh;
+                        $rc = $? == 0 ? 0 : (($? >> 8) || 1);
+                      }
+                      my $dt = time - $t0;
+                      my $st = $rc != 0 ? "FAIL" : $skip ? "SKIP" : "PASS";
+                      $failed = 1 if $rc != 0;
+                      print "$st: $xf (${dt}s)\n";
+                      push @rows, [$xf, $st, "${dt}s"];
+                      system("xeno remove --all -y >$null 2>&1");
+                    }
+                    my ($pass, $sk, $fl) = (
+                      scalar(grep { $_->[1] eq "PASS" } @rows),
+                      scalar(grep { $_->[1] eq "SKIP" } @rows),
+                      scalar(grep { $_->[1] eq "FAIL" } @rows),
+                    );
+                    my $md = "### Results ($pass passed, $sk skipped, $fl failed)\n\n"
+                           . "| Xenofile | Status | Duration |\n| :--- | :---: | ---: |\n"
+                           . join("", map { "| `$_->[0]` | $_->[1] | $_->[2] |\n" } @rows);
+                    print "\n$md\n";
+                    if (defined $ENV{GITHUB_STEP_SUMMARY} && $ENV{GITHUB_STEP_SUMMARY} ne "") {
+                      my $sum = $ENV{GITHUB_STEP_SUMMARY};
+                      if ($^O eq "cygwin" && open my $cfh, "-|", "cygpath", "-u", $sum) {
+                        chomp(my $p = <$cfh> // "");
+                        close $cfh;
+                        $sum = $p if $p ne "";
+                      }
+                      if (open my $sfh, ">>", $sum) { print {$sfh} "$md\n"; close $sfh; }
+                    }
+                    exit $failed;
+                  ' '${{ needs.filter.outputs.targets_b64 }}'
         fi
   results:
     if: always()
     name: Results
     needs:
+      - filter
       - freebsd
       - linux
       - macos
@@ -378,4 +755,4 @@ jobs:
       - windows
     uses: sanko/workflow-testing/.github/workflows/results-summary.yml@main
     with:
-      title: Xeno Recipes CI Matrix
+      title: Xeno Recipes CI Matrix — ${{ needs.filter.outputs.label }}
