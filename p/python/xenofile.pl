@@ -231,6 +231,14 @@ on_install sub ($ctx) {
         push @configs, 'OPT=-DNDEBUG -g -O2 -Wall';
         $ctx->set_env( 'PYTHONFAULTHANDLER', '1' );
     }
+    if ( $ctx->is_plat('cygwin') ) {
+        $ctx->replace_in_file(
+            'Modules/timemodule.c',
+            '#elif defined(__DragonFly__)',
+            '#elif defined(__DragonFly__) || defined(__CYGWIN__)',
+            plain => true
+        );
+    }
     $ctx->autotools_install( \@configs, cflags => ( $ctx->is_plat(qw[linux bsd]) ? ['-fPIC'] : [] ) );
     #
     my $bin_dir = File::Spec->catdir( $stage, 'bin' );

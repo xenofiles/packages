@@ -22,29 +22,33 @@ add_extsources 'apt::libffi-dev', 'pacman::libffi', when => { plat => 'linux' };
 add_extsources 'brew::libffi', when => { plat => 'macosx' };
 #
 add_tool_deps 'cmake', when => sub ($ctx) {
-    $ctx->is_msvc || !$ctx->is_plat(qw[macosx linux bsd mingw]);
+    $ctx->is_msvc || !$ctx->is_plat(qw[macosx linux bsd mingw cygwin msys]);
 };
-#
 on_load sub ($ctx) {
     if ( $ctx->is_windows && $ctx->is_static ) {
         $ctx->add_defines('FFI_STATIC_BUILD');
     }
-    if ( $ctx->is_plat(qw[macosx linux bsd mingw]) && $ctx->version =~ /\A#/ ) {
+    if ( $ctx->is_plat(qw[macosx linux bsd mingw cygwin msys]) && $ctx->version =~ /\A#/ ) {
         $ctx->add_requires_tool(qw[autoconf automake libtool]);
     }
 };
-#
 on_install sub ($ctx) {
-    if ( $ctx->is_plat(qw[macosx linux bsd mingw]) ) {
+    if ( $ctx->is_plat(qw[macosx linux bsd mingw cygwin msys]) ) {
         $ctx->replace_in_file( 'src/aarch64/ffi.c', qr/ffi_data_to_code_pointer\s*\(\s*tramp\s*\)/, 'codeloc' )
             if $ctx->is_plat('netbsd') && $ctx->is_arch('a64');
-        $ctx->replace_in_file( 'src/aarch64/ffi.c', '#ifdef _M_ARM64', '#if defined(_M_ARM64) || defined(__NetBSD__)', plain => true )
-            if -f File::Spec->catfile( $ctx->src_dir, 'src', 'aarch64', 'ffi.c' );
+        if ( -f File::Spec->catfile( $ctx->src_dir, 'src', 'aarch64', 'ffi.c' ) ) {
+            my $n = $ctx->replace_in_file(
+                'src/aarch64/ffi.c',
+                qr/unsigned\s+char\s*\*\s*tramp_code\s*=\s*ffi_data_to_code_pointer\s*\(\s*tramp\s*\)\s*;/,
+                "#ifdef __NetBSD__\n  unsigned char *tramp_code = codeloc;\n#else\n  unsigned char *tramp_code = ffi_data_to_code_pointer (tramp);\n#endif"
+            );
+            die "libffi: failed to patch ffi_data_to_code_pointer in src/aarch64/ffi.c\n" unless $n;
+        }
 
         # https://github.com/libffi/libffi/issues/127
         my @cfg = qw[--disable-silent-rules --disable-dependency-tracking --disable-multi-os-directory];
-        push @cfg, '--enable-debug'              if $ctx->is_debug;
-        push @cfg, '--disable-exec-static-tramp' if $ctx->is_plat('openbsd');
+        push @cfg, '--enable-debug'    if $ctx->is_debug;
+        push @cfg, '--disable-symvers' if $ctx->is_mingw && ( $ctx->abi->compiler // '' ) eq 'clang';
         $ctx->autotools_install( \@cfg );
         #
         $ctx->add_include_dirs( File::Spec->catdir( $ctx->stage_dir, 'lib', 'libffi-' . $ctx->version, 'include' ) )
@@ -223,6 +227,13 @@ on_install sub ($ctx) {
             $asm_srcs_cmake
         )
 
+        set(FFI_ASM_DEFS /DLIBFFI_ASM)
+        if(BUILD_SHARED_LIBS)
+            list(APPEND FFI_ASM_DEFS /DFFI_BUILDING_DLL)
+        else()
+            list(APPEND FFI_ASM_DEFS /DFFI_STATIC_BUILD)
+        endif()
+
         set(FFI_ASM_SRCS "")
         if(MSVC)
             foreach(_s IN LISTS FFI_RAW_ASM_SRCS)
@@ -232,12 +243,10 @@ on_install sub ($ctx) {
                     OUTPUT "\${_out}"
                     COMMAND "\${CMAKE_C_COMPILER}" /nologo /TC /P /EP
                             "/Fi\${_out}"
-                            /DLIBFFI_ASM
+                            \${FFI_ASM_DEFS}
                             "/I\${CMAKE_CURRENT_BINARY_DIR}/include"
                             "/I\${CMAKE_CURRENT_SOURCE_DIR}/include"
                             "/I\${CMAKE_CURRENT_SOURCE_DIR}/$arch_dir"
-                            \$<\$<BOOL:\${BUILD_SHARED_LIBS}>:/DFFI_BUILDING_DLL>
-                            \$<\$<NOT:\$<BOOL:\${BUILD_SHARED_LIBS}>>:/DFFI_STATIC_BUILD>
                             "\${CMAKE_CURRENT_SOURCE_DIR}/\${_s}"
                     DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/\${_s}"
                             "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h"
