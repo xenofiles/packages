@@ -218,6 +218,14 @@ on_install sub ($ctx) {
     #
     my $inc_sub = ( $maj == 3 && $min <= 8 ) ? "${pyver}m" : $pyver;
     $ctx->add_include_dirs( File::Spec->catdir( $stage, 'include', $inc_sub ) );
+    my $sp = File::Spec->catdir( $stage, 'lib', $pyver, 'site-packages' );
+    $ctx->set_env( 'PYTHONHOME', '' );
+    $ctx->set_env( 'PYTHONPATH', $sp );
+    $ctx->prepend_env_path( 'PATH', $bin_dir );
+    $ctx->prepend_env_path( 'LD_LIBRARY_PATH', File::Spec->catdir( $stage, 'lib' ) ) unless $ctx->is_apple;
+    $ctx->run_in( $stage, $py, '-m', 'pip', 'install', '--upgrade', '--force-reinstall', 'pip' );
+    $ctx->run_in( $stage, $py, '-m', 'pip', 'install', '--upgrade', 'setuptools' );
+    $ctx->run_in( $stage, $py, '-m', 'pip', 'install', 'wheel' );
 };
 on_test sub ($ctx) {
     $ctx->run_in( $ctx->stage_dir, 'python', '--version' );
