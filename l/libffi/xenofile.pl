@@ -42,7 +42,8 @@ on_install sub ($ctx) {
 
         # https://github.com/libffi/libffi/issues/127
         my @cfg = qw[--disable-silent-rules --disable-dependency-tracking --disable-multi-os-directory];
-        push @cfg, '--enable-debug' if $ctx->is_debug;
+        push @cfg, '--enable-debug'              if $ctx->is_debug;
+        push @cfg, '--disable-exec-static-tramp' if $ctx->is_plat('openbsd');
         $ctx->autotools_install( \@cfg );
         #
         if ( $ctx->version !~ /\A#/ && Xeno::Version::compare( $ctx->version, '3.2.1' ) <= 0 ) {
@@ -85,7 +86,7 @@ on_install sub ($ctx) {
             @arch_asm = qw[src/arm/sysv_msvc_arm32.S];
         }
         else {
-            die "Unsupported MSVC architecture: " . $ctx->arch . "\n";
+            die 'Unsupported MSVC architecture: ' . $ctx->arch . "\n";
         }
     }
     else {
@@ -160,121 +161,125 @@ on_install sub ($ctx) {
     my $c_srcs_cmake   = join( "\n    ", map {qq{"$_"}} @c_srcs );
     my $asm_srcs_cmake = join( "\n    ", map {qq{"$_"}} @arch_asm );
     my $patch_building = ( $ver !~ /\A#/ && Xeno::Version::compare( $ver, '3.4.4' ) <= 0 ) ? 'ON' : 'OFF';
-    my $cmake          = <<"CMAKE";
-cmake_minimum_required(VERSION 3.15)
-project(libffi VERSION $ver LANGUAGES C)
-enable_language($asm_lang)
+    my $cmake          = <<~"CMAKE";
+        cmake_minimum_required(VERSION 3.15)
+        project(libffi VERSION $ver LANGUAGES C)
+        if(MSVC)
+            enable_language($asm_lang)
+        else()
+            enable_language(ASM)
+        endif()
 
-include(CheckIncludeFile)
-include(CheckSymbolExists)
-include(CheckTypeSize)
+        include(CheckIncludeFile)
+        include(CheckSymbolExists)
+        include(CheckTypeSize)
 
-check_include_file("inttypes.h"  HAVE_INTTYPES_H)
-check_include_file("memory.h"    HAVE_MEMORY_H)
-check_include_file("stdint.h"    HAVE_STDINT_H)
-check_include_file("stdlib.h"    HAVE_STDLIB_H)
-check_include_file("strings.h"   HAVE_STRINGS_H)
-check_include_file("string.h"    HAVE_STRING_H)
-check_include_file("sys/stat.h"  HAVE_SYS_STAT_H)
-check_include_file("sys/types.h" HAVE_SYS_TYPES_H)
-check_include_file("alloca.h"    HAVE_ALLOCA_H)
-if(HAVE_ALLOCA_H)
-    check_symbol_exists("alloca" "alloca.h" HAVE_ALLOCA)
-endif()
+        check_include_file("inttypes.h"  HAVE_INTTYPES_H)
+        check_include_file("memory.h"    HAVE_MEMORY_H)
+        check_include_file("stdint.h"    HAVE_STDINT_H)
+        check_include_file("stdlib.h"    HAVE_STDLIB_H)
+        check_include_file("strings.h"   HAVE_STRINGS_H)
+        check_include_file("string.h"    HAVE_STRING_H)
+        check_include_file("sys/stat.h"  HAVE_SYS_STAT_H)
+        check_include_file("sys/types.h" HAVE_SYS_TYPES_H)
+        check_include_file("alloca.h"    HAVE_ALLOCA_H)
+        if(HAVE_ALLOCA_H)
+            check_symbol_exists("alloca" "alloca.h" HAVE_ALLOCA)
+        endif()
 
-check_type_size("double"      SIZEOF_DOUBLE)
-check_type_size("long double" SIZEOF_LONG_DOUBLE)
-check_type_size("size_t"      SIZEOF_SIZE_T)
-if(SIZEOF_LONG_DOUBLE GREATER SIZEOF_DOUBLE)
-    set(HAVE_LONG_DOUBLE 1)
-else()
-    set(HAVE_LONG_DOUBLE 0)
-endif()
+        check_type_size("double"      SIZEOF_DOUBLE)
+        check_type_size("long double" SIZEOF_LONG_DOUBLE)
+        check_type_size("size_t"      SIZEOF_SIZE_T)
+        if(SIZEOF_LONG_DOUBLE GREATER SIZEOF_DOUBLE)
+            set(HAVE_LONG_DOUBLE 1)
+        else()
+            set(HAVE_LONG_DOUBLE 0)
+        endif()
 
-set(VERSION "$ver")
-set(TARGET "$target")
-set(HAVE_LONG_DOUBLE_VARIANT 0)
-set(FFI_EXEC_TRAMPOLINE_TABLE $tramp_table)
+        set(VERSION "$ver")
+        set(TARGET "$target")
+        set(HAVE_LONG_DOUBLE_VARIANT 0)
+        set(FFI_EXEC_TRAMPOLINE_TABLE $tramp_table)
 
-file(MAKE_DIRECTORY "\${CMAKE_CURRENT_BINARY_DIR}/include")
-configure_file("\${CMAKE_CURRENT_SOURCE_DIR}/fficonfig.h.cmake" "\${CMAKE_CURRENT_BINARY_DIR}/include/fficonfig.h" \@ONLY)
-configure_file("\${CMAKE_CURRENT_SOURCE_DIR}/include/ffi.h.in"  "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h"       \@ONLY)
+        file(MAKE_DIRECTORY "\${CMAKE_CURRENT_BINARY_DIR}/include")
+        configure_file("\${CMAKE_CURRENT_SOURCE_DIR}/fficonfig.h.cmake" "\${CMAKE_CURRENT_BINARY_DIR}/include/fficonfig.h" \@ONLY)
+        configure_file("\${CMAKE_CURRENT_SOURCE_DIR}/include/ffi.h.in"  "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h"       \@ONLY)
 
-if($patch_building)
-    file(READ "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h" _ffi_h)
-    if(BUILD_SHARED_LIBS)
-        string(REPLACE "!defined FFI_BUILDING" "1" _ffi_h "\${_ffi_h}")
-    else()
-        string(REPLACE "!defined FFI_BUILDING" "0" _ffi_h "\${_ffi_h}")
-    endif()
-    file(WRITE "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h" "\${_ffi_h}")
-endif()
+        if($patch_building)
+            file(READ "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h" _ffi_h)
+            if(BUILD_SHARED_LIBS)
+                string(REPLACE "!defined FFI_BUILDING" "1" _ffi_h "\${_ffi_h}")
+            else()
+                string(REPLACE "!defined FFI_BUILDING" "0" _ffi_h "\${_ffi_h}")
+            endif()
+            file(WRITE "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h" "\${_ffi_h}")
+        endif()
 
-set(FFI_C_SRCS
-    $c_srcs_cmake
-)
-
-set(FFI_RAW_ASM_SRCS
-    $asm_srcs_cmake
-)
-
-set(FFI_ASM_SRCS "")
-if(MSVC)
-    foreach(_s IN LISTS FFI_RAW_ASM_SRCS)
-        get_filename_component(_base "\${_s}" NAME_WE)
-        set(_out "\${CMAKE_CURRENT_BINARY_DIR}/\${_base}.asm")
-        add_custom_command(
-            OUTPUT "\${_out}"
-            COMMAND "\${CMAKE_C_COMPILER}" /nologo /TC /P /EP
-                    "/Fi\${_out}"
-                    /DLIBFFI_ASM
-                    "/I\${CMAKE_CURRENT_BINARY_DIR}/include"
-                    "/I\${CMAKE_CURRENT_SOURCE_DIR}/include"
-                    "/I\${CMAKE_CURRENT_SOURCE_DIR}/$arch_dir"
-                    \$<\$<BOOL:\${BUILD_SHARED_LIBS}>:/DFFI_BUILDING_DLL>
-                    \$<\$<NOT:\$<BOOL:\${BUILD_SHARED_LIBS}>>:/DFFI_STATIC_BUILD>
-                    "\${CMAKE_CURRENT_SOURCE_DIR}/\${_s}"
-            DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/\${_s}"
-                    "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h"
-                    "\${CMAKE_CURRENT_BINARY_DIR}/include/fficonfig.h"
-            VERBATIM
+        set(FFI_C_SRCS
+            $c_srcs_cmake
         )
-        list(APPEND FFI_ASM_SRCS "\${_out}")
-    endforeach()
-else()
-    set(FFI_ASM_SRCS \${FFI_RAW_ASM_SRCS})
-endif()
 
-add_library(ffi \${FFI_C_SRCS} \${FFI_ASM_SRCS})
-target_include_directories(ffi
-    PUBLIC
-        "\${CMAKE_CURRENT_BINARY_DIR}/include"
-        "\${CMAKE_CURRENT_SOURCE_DIR}/$arch_dir"
-    PRIVATE
-        "\${CMAKE_CURRENT_SOURCE_DIR}/include"
-)
+        set(FFI_RAW_ASM_SRCS
+            $asm_srcs_cmake
+        )
 
-if(WIN32)
-    if(BUILD_SHARED_LIBS)
-        target_compile_definitions(ffi PRIVATE FFI_BUILDING_DLL)
-    else()
-        target_compile_definitions(ffi PUBLIC FFI_STATIC_BUILD)
-    endif()
-elseif(NOT BUILD_SHARED_LIBS)
-    target_compile_definitions(ffi PUBLIC FFI_STATIC_BUILD)
-endif()
+        set(FFI_ASM_SRCS "")
+        if(MSVC)
+            foreach(_s IN LISTS FFI_RAW_ASM_SRCS)
+                get_filename_component(_base "\${_s}" NAME_WE)
+                set(_out "\${CMAKE_CURRENT_BINARY_DIR}/\${_base}.asm")
+                add_custom_command(
+                    OUTPUT "\${_out}"
+                    COMMAND "\${CMAKE_C_COMPILER}" /nologo /TC /P /EP
+                            "/Fi\${_out}"
+                            /DLIBFFI_ASM
+                            "/I\${CMAKE_CURRENT_BINARY_DIR}/include"
+                            "/I\${CMAKE_CURRENT_SOURCE_DIR}/include"
+                            "/I\${CMAKE_CURRENT_SOURCE_DIR}/$arch_dir"
+                            \$<\$<BOOL:\${BUILD_SHARED_LIBS}>:/DFFI_BUILDING_DLL>
+                            \$<\$<NOT:\$<BOOL:\${BUILD_SHARED_LIBS}>>:/DFFI_STATIC_BUILD>
+                            "\${CMAKE_CURRENT_SOURCE_DIR}/\${_s}"
+                    DEPENDS "\${CMAKE_CURRENT_SOURCE_DIR}/\${_s}"
+                            "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h"
+                            "\${CMAKE_CURRENT_BINARY_DIR}/include/fficonfig.h"
+                    VERBATIM
+                )
+                list(APPEND FFI_ASM_SRCS "\${_out}")
+            endforeach()
+        else()
+            set(FFI_ASM_SRCS \${FFI_RAW_ASM_SRCS})
+        endif()
 
-install(TARGETS ffi
-    RUNTIME DESTINATION bin
-    LIBRARY DESTINATION lib
-    ARCHIVE DESTINATION lib
-)
-install(FILES
-    "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h"
-    "\${CMAKE_CURRENT_SOURCE_DIR}/$arch_dir/ffitarget.h"
-    DESTINATION include
-)
-CMAKE
+        add_library(ffi \${FFI_C_SRCS} \${FFI_ASM_SRCS})
+        target_include_directories(ffi
+            PUBLIC
+                "\${CMAKE_CURRENT_BINARY_DIR}/include"
+                "\${CMAKE_CURRENT_SOURCE_DIR}/$arch_dir"
+            PRIVATE
+                "\${CMAKE_CURRENT_SOURCE_DIR}/include"
+        )
+
+        if(WIN32)
+            if(BUILD_SHARED_LIBS)
+                target_compile_definitions(ffi PRIVATE FFI_BUILDING_DLL)
+            else()
+                target_compile_definitions(ffi PUBLIC FFI_STATIC_BUILD)
+            endif()
+        elseif(NOT BUILD_SHARED_LIBS)
+            target_compile_definitions(ffi PUBLIC FFI_STATIC_BUILD)
+        endif()
+
+        install(TARGETS ffi
+            RUNTIME DESTINATION bin
+            LIBRARY DESTINATION lib
+            ARCHIVE DESTINATION lib
+        )
+        install(FILES
+            "\${CMAKE_CURRENT_BINARY_DIR}/include/ffi.h"
+            "\${CMAKE_CURRENT_SOURCE_DIR}/$arch_dir/ffitarget.h"
+            DESTINATION include
+        )
+        CMAKE
     Xeno::Util::write_bytes( File::Spec->catfile( $ctx->src_dir, 'CMakeLists.txt' ), $cmake );
     $ctx->cmake_install();
 };
