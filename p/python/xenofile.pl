@@ -125,7 +125,8 @@ add_versions
 add_configs headeronly => { type => 'bool', default => false, description => 'Use header only version.' };
 add_configs pgo        => { type => 'bool', default => false, description => 'Enable profile-guided optimizations (--enable-optimizations).' };
 #
-add_syslinks qw[util pthread dl], when => { plat => [qw(linux bsd)] };
+add_syslinks qw[util pthread], when => { plat => [qw[linux bsd]] };
+add_syslinks 'dl',             when => { plat => 'linux' };
 #
 on_load sub ($ctx) {
     my $ver = $ctx->version;
