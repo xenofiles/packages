@@ -199,7 +199,8 @@ on_install sub ($ctx) {
         }
     }
     my ( @cppflags, @ldflags );
-    push @cppflags, '-fPIC' if $ctx->is_plat(qw[linux bsd]);
+    push @cppflags, '-fPIC'           if $ctx->is_plat(qw[linux bsd]);
+    push @ldflags,  '-Wl,-z,wxneeded' if $ctx->is_plat('openbsd');
     for my $dep_name (qw[zlib libffi]) {
         my $d = $ctx->dep($dep_name) // next;
         next if $d->source eq 'system';
@@ -226,7 +227,6 @@ on_install sub ($ctx) {
     #
     $ctx->set_env( 'PYTHONHOME', '' );
     $ctx->set_env( 'PYTHONPATH', '' );
-    push @ldflags, '-Wl,-z,wxneeded' if $ctx->is_plat('openbsd');
     if ( $ctx->is_plat('openbsd') ) {
         push @configs, 'OPT=-DNDEBUG -g -O2 -Wall';
         $ctx->set_env( 'PYTHONFAULTHANDLER', '1' );

@@ -36,12 +36,10 @@ on_load sub ($ctx) {
 #
 on_install sub ($ctx) {
     if ( $ctx->is_plat(qw[macosx linux bsd mingw]) ) {
-        if ( $ctx->is_plat('netbsd') && $ctx->is_arch('a64') ) {
-            $ctx->replace_in_file( 'src/aarch64/ffi.c', qr/ffi_data_to_code_pointer\s*\(\s*tramp\s*\)/, 'codeloc' );
-        }
-        if ( -f File::Spec->catfile( $ctx->src_dir, 'src', 'aarch64', 'ffi.c' ) ) {
-            $ctx->replace_in_file( 'src/aarch64/ffi.c', '#ifdef _M_ARM64', '#if defined(_M_ARM64) || defined(__NetBSD__)', plain => true );
-        }
+        $ctx->replace_in_file( 'src/aarch64/ffi.c', qr/ffi_data_to_code_pointer\s*\(\s*tramp\s*\)/, 'codeloc' )
+            if $ctx->is_plat('netbsd') && $ctx->is_arch('a64');
+        $ctx->replace_in_file( 'src/aarch64/ffi.c', '#ifdef _M_ARM64', '#if defined(_M_ARM64) || defined(__NetBSD__)', plain => true )
+            if -f File::Spec->catfile( $ctx->src_dir, 'src', 'aarch64', 'ffi.c' );
 
         # https://github.com/libffi/libffi/issues/127
         my @cfg = qw[--disable-silent-rules --disable-dependency-tracking --disable-multi-os-directory];
@@ -49,9 +47,8 @@ on_install sub ($ctx) {
         push @cfg, '--disable-exec-static-tramp' if $ctx->is_plat('openbsd');
         $ctx->autotools_install( \@cfg );
         #
-        if ( $ctx->version !~ /\A#/ && Xeno::Version::compare( $ctx->version, '3.2.1' ) <= 0 ) {
-            $ctx->add_include_dirs( File::Spec->catdir( $ctx->stage_dir, 'lib', 'libffi-' . $ctx->version, 'include' ) );
-        }
+        $ctx->add_include_dirs( File::Spec->catdir( $ctx->stage_dir, 'lib', 'libffi-' . $ctx->version, 'include' ) )
+            if $ctx->version !~ /\A#/ && Xeno::Version::compare( $ctx->version, '3.2.1' ) <= 0;
         return;
     }
 
