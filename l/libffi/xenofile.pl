@@ -35,7 +35,8 @@ on_install sub ($ctx) {
     if ( $ctx->is_plat(qw[macosx linux bsd mingw]) ) {
 
         if ( $ctx->is_plat('netbsd') && $ctx->is_arch('a64') ) {
-            $ctx->replace_in_file( 'src/aarch64/ffi.c', qr/ffi_data_to_code_pointer\s*\(\s*tramp\s*\)/, 'codeloc' );
+            my $n = $ctx->replace_in_file( 'src/aarch64/ffi.c', qr/ffi_data_to_code_pointer\s*\(\s*tramp\s*\)/, 'codeloc' );
+            die "Expected to patch ffi_data_to_code_pointer in src/aarch64/ffi.c (matched $n)\n" unless $n;
         }
 
         # https://github.com/libffi/libffi/issues/127
