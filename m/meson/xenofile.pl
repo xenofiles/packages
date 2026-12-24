@@ -53,7 +53,15 @@ add_tool_deps 'python@^3.0';
 #
 on_install sub ($ctx) {
     my $py = $ctx->tool_bin('python') // ( $ctx->is_windows ? 'python' : 'python3' );
-    $ctx->set_env( PYTHONPATH => $ctx->stage_dir );
+    my ($purelib) = do {
+        local %ENV = %{ $ctx->env };
+        Xeno::Util::capture_cmd( $py, '-c', 'import sysconfig; print(sysconfig.get_path("purelib"))' );
+    };
+    $purelib = defined($purelib) ? ( $purelib =~ s/\s+\z//r ) : '';
+    $ctx->prepend_env_path( 'PYTHONPATH', $purelib, $ctx->stage_dir ) if $purelib ne '';
+    $ctx->prepend_env_path( 'PYTHONPATH', $ctx->stage_dir )             if $purelib eq '';
+    $ctx->mark_as_pathenv('PYTHONPATH');
+    $ctx->add_pathenv( 'PYTHONPATH', ( $purelib ne '' ? $purelib : () ), '.' );
     $ctx->run_src( $py, '-m', 'pip', 'install', '--target=' . $ctx->stage_dir, '.' );
     my @sp_dirs;
     File::Find::find(
