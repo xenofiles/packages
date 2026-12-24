@@ -139,7 +139,7 @@ on_load sub ($ctx) {
     #
     my $priv      = $ctx->option('headeronly')                  ? true                : false;
     my $ossl_spec = Xeno::Version::compare( $ver, '3.10' ) >= 0 ? 'openssl@>=1.1.1-a' : 'openssl';
-    $ossl_spec = "recipe::$ossl_spec" if $ctx->is_plat('openbsd');
+    $ossl_spec = "xeno::$ossl_spec" if $ctx->is_plat('openbsd');
     $ctx->add_requires( $ossl_spec,        private => $priv );
     $ctx->add_requires( 'ca-certificates', private => $priv );
 

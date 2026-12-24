@@ -27,7 +27,7 @@ on_load sub ($ctx) {
 on_install sub ($ctx) {
     if ( $ctx->is_msvc ) {
 
-        # Adjustments matching conan-center-index's libmp3lame recipe
+        # Adjustments matching conan-center-index's libmp3lame xenofile
         my $mk_file = File::Spec->catfile( $ctx->src_dir, 'Makefile.MSVC' );
 
         # Honor vc runtime and do not hardcode LTO

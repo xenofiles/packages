@@ -1,13 +1,13 @@
 # Xeno Package
 
-Official recipe repository for **Xeno**, providing sandboxed build definitions (xenofiles) for cross-platform C/C++ libraries, toolchains, and SDKs.
+Official xenofile repository for **Xeno**, providing sandboxed build definitions (xenofiles) for cross-platform C/C++ libraries, toolchains, and SDKs.
 
 ## Directory Layout
 
 Recipes are organized into sharded directories based on the first character of their package name:
 
 ```text
-recipes/
+xenofiles/
   7/
     7z/
       xenofile.pl
@@ -32,8 +32,8 @@ recipes/
 To point Xeno or the `xeno` CLI to a local checkout of this repository:
 
 ```bash
-# Set the recipe search path environment variable
-export XENO_RECIPES="/path/to/xeno-recipes/recipes"
+# Set the xenofile search path environment variable
+export XENO_RECIPES="/path/to/xeno-files/xenofiles"
 
 # Or query / install packages directly
 xeno info mylib
@@ -43,7 +43,7 @@ xeno install mylib@^1.2
 You can also register this repository as a remote source in Xeno:
 
 ```bash
-xeno repo add official https://github.com/xenofiles/recipes.git
+xeno repo add official https://github.com/xenofiles/xenofiles.git
 xeno update
 ```
 
@@ -51,20 +51,20 @@ xeno update
 
 ## Contributing a Recipe
 
-1. **Scaffold a new recipe:**
+1. **Scaffold a new xenofile:**
    ```bash
    xeno new mylib --github owner/mylib --version 1.0.0 --license MIT
    ```
-2. **Test your recipe locally across ABIs:**
+2. **Test your xenofile locally across ABIs:**
    ```bash
-   XENO_RECIPES=./recipes perl -MXeno::Recipe -e 'my $r = Xeno::Recipe->load_file("recipes/m/mylib/xenofile.pl"); print $r->name, "\n";'
+   XENO_RECIPES=./xenofilexenofiles perl -MXeno::Recipe -e 'my $r = Xeno::Recipe->load_file("xenofiles/m/mylib/xenofile.pl"); print $r->name, "\n";'
    ```
 
 ---
 
 ## Continuous Integration
 
-Every push and pull request validates every recipe in the repository across a matrix of host and target ABIs (`linux-x64`, `linux-a64`, `macosx-a64`, `windows-x64-msvc`, `windows-x64-ucrt`) via GitHub Actions.
+Every push and pull request validates every xenofile in the repository across a matrix of host and target ABIs (`linux-x64`, `linux-a64`, `macosx-a64`, `windows-x64-msvc`, `windows-x64-ucrt`) via GitHub Actions.
 
 ---
 

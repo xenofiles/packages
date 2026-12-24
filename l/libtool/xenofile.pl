@@ -29,7 +29,7 @@ on_check sub ($ctx) {
     die "libtool only supports macosx, linux, or bsd\n" unless $ctx->is_plat(qw[macosx linux bsd]);
 };
 on_load sub ($ctx) {
-    $ctx->add_env( PATH => 'bin' ) if $ctx->recipe->kind ne 'binary';
+    $ctx->add_env( PATH => 'bin' ) if $ctx->xenofile->kind ne 'binary';
 };
 on_install sub ($ctx) {
     my @configs = (

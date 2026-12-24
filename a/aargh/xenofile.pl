@@ -2,7 +2,7 @@ use lib '../../../Xeno.pm/lib';
 use v5.40;
 use File::Copy qw(copy);
 use File::Path qw(make_path);
-use File::Spec ();
+use File::Spec;
 use xenofile;
 name 'aargh';
 kind 'library';

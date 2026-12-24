@@ -22,7 +22,7 @@ on_load sub ($ctx) {
     my $tc    = $TOOLCHAINS{$board} // die "Unsupported board '$board'\n";
     $ctx->add_requires($tc);
     $ctx->add_requires('esptool')            if $ctx->option('flash');
-    $ctx->add_requires('esp32-arduino-libs') if $ctx->option('sdk');     # (assumes recipe exists or falls back to xrepo)
+    $ctx->add_requires('esp32-arduino-libs') if $ctx->option('sdk');     # (assumes xenofile exists or falls back to xrepo)
     $ctx->set_receipt_env( ESP32_BOARD => $board, ESP32_GCC_PREFIX => "$tc-" );
 };
 on_install sub ($ctx) {

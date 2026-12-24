@@ -83,7 +83,7 @@ on_load sub ($ctx) {
             $ctx->add_requires( $lib, @dep_opts );
         }
 
-        # Note: xrepo also lists libxss (XScrnSaver) / xorgproto; use recommends if optional on your distro/recipes
+        # Note: xrepo also lists libxss (XScrnSaver) / xorgproto; use recommends if optional on your distro/xenofilexenofiles
         $ctx->add_recommends( 'libxss', @dep_opts );
     }
     if ( _is_unix_desktop($ctx) && $ctx->option('wayland') ) {

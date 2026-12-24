@@ -26,7 +26,7 @@ on_load sub ($ctx) {
     $ctx->set_receipt_env( CUDA_PATH => '.' );
 };
 on_install sub ($ctx) {
-    die "cuda recipe installer currently supports windows|x64\n" unless $ctx->is_windows && $ctx->is_arch('x64');
+    die "cuda xenofile installer currently supports windows|x64\n" unless $ctx->is_windows && $ctx->is_arch('x64');
     my $z7      = $ctx->tool_bin('7z') // '7z';
     my @archive = glob( File::Spec->catfile( $ctx->src_dir, '*.exe' ) );
     die "CUDA installer executable not found\n" unless @archive;
