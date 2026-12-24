@@ -137,8 +137,11 @@ on_load sub ($ctx) {
         return;
     }
     #
-    my $priv      = $ctx->option('headeronly')                  ? true                : false;
-    my $ossl_spec = Xeno::Version::compare( $ver, '3.10' ) >= 0 ? 'openssl@>=1.1.1-a' : 'openssl';
+    my $priv = $ctx->option('headeronly') ? true : false;
+    my $ossl_spec
+        = Xeno::Version::compare( $ver, '3.10' ) >= 0 ?
+        ( Xeno::Version::compare( $ver, '3.14.11' ) < 0 ? 'openssl@>=1.1.1-a,<4.0' : 'openssl@>=1.1.1-a' ) :
+        'openssl@<4.0';
     $ossl_spec = "xeno::$ossl_spec" if $ctx->is_plat('openbsd');
     $ctx->add_requires( $ossl_spec,        private => $priv );
     $ctx->add_requires( 'ca-certificates', private => $priv );
@@ -228,7 +231,7 @@ on_install sub ($ctx) {
     $ctx->set_env( 'PYTHONHOME', '' );
     $ctx->set_env( 'PYTHONPATH', '' );
     if ( $ctx->is_plat('openbsd') ) {
-        push @configs, 'OPT=-DNDEBUG -g -O2 -Wall';
+        push @configs, '--without-mimalloc', 'OPT=-DNDEBUG -g -O2 -Wall';
         $ctx->set_env( 'PYTHONFAULTHANDLER', '1' );
     }
     if ( $ctx->is_plat('cygwin') ) {
