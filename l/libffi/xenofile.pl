@@ -39,6 +39,9 @@ on_install sub ($ctx) {
         if ( $ctx->is_plat('netbsd') && $ctx->is_arch('a64') ) {
             $ctx->replace_in_file( 'src/aarch64/ffi.c', qr/ffi_data_to_code_pointer\s*\(\s*tramp\s*\)/, 'codeloc' );
         }
+        if ( -f File::Spec->catfile( $ctx->src_dir, 'src', 'aarch64', 'ffi.c' ) ) {
+            $ctx->replace_in_file( 'src/aarch64/ffi.c', '#ifdef _M_ARM64', '#if defined(_M_ARM64) || defined(__NetBSD__)', plain => true );
+        }
 
         # https://github.com/libffi/libffi/issues/127
         my @cfg = qw[--disable-silent-rules --disable-dependency-tracking --disable-multi-os-directory];

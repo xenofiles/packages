@@ -227,6 +227,10 @@ on_install sub ($ctx) {
     $ctx->set_env( 'PYTHONHOME', '' );
     $ctx->set_env( 'PYTHONPATH', '' );
     push @ldflags, '-Wl,-z,wxneeded' if $ctx->is_plat('openbsd');
+    if ( $ctx->is_plat('openbsd') ) {
+        push @configs, 'OPT=-DNDEBUG -g -O2 -Wall';
+        $ctx->set_env( 'PYTHONFAULTHANDLER', '1' );
+    }
     $ctx->autotools_install( \@configs, cflags => ( $ctx->is_plat(qw[linux bsd]) ? ['-fPIC'] : [] ) );
     #
     my $bin_dir = File::Spec->catdir( $stage, 'bin' );
