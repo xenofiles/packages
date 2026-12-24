@@ -123,26 +123,33 @@ add_versions
     when      => $IS_UNIX;
 #
 add_configs headeronly => { type => 'bool', default => false, description => 'Use header only version.' };
+add_configs pgo        => { type => 'bool', default => false, description => 'Enable profile-guided optimizations (--enable-optimizations).' };
 #
 add_syslinks qw[util pthread dl], when => { plat => [qw(linux bsd)] };
 #
 on_load sub ($ctx) {
     my $ver = $ctx->version;
-    if ( $ctx->is_plat(qw[windows msys cygwin]) ) {
+    if ( $ctx->is_plat('windows') ) {
         $ctx->add_pathenv( PYTHONPATH => 'Lib/site-packages' );
         $ctx->add_pathenv( PATH       => 'bin', 'Scripts' );
         return;
     }
     #
-    my $priv = $ctx->option('headeronly') ? true : false;
-    if ( Xeno::Version::compare( $ver, '3.10' ) >= 0 ) {
-        $ctx->add_requires( 'openssl@>=1.1.1-a', private => $priv );
-        $ctx->add_requires( 'ca-certificates',   private => $priv );
-    }
-    else {
-        $ctx->add_requires( 'openssl',         private => $priv );
-        $ctx->add_requires( 'ca-certificates', private => $priv );
-    }
+    my $priv      = $ctx->option('headeronly')                  ? true                : false;
+    my $priv      = $ctx->option('headeronly')                  ? true                : false;
+    my $ossl_spec = Xeno::Version::compare( $ver, '3.10' ) >= 0 ? 'openssl@>=1.1.1-a' : 'openssl';
+    $ossl_spec = "recipe::$ossl_spec" if $ctx->is_plat('openbsd');
+    $ctx->add_requires( $ossl_spec,        private => $priv );
+    $ctx->add_requires( 'ca-certificates', private => $priv );
+
+    #if ( Xeno::Version::compare( $ver, '3.10' ) >= 0 ) {
+    #    $ctx->add_requires( 'openssl@>=1.1.1-a', private => $priv );
+    #    $ctx->add_requires( 'ca-certificates',   private => $priv );
+    #}
+    #else {
+    #    $ctx->add_requires( 'openssl',         private => $priv );
+    #    $ctx->add_requires( 'ca-certificates', private => $priv );
+    #}
     $ctx->add_requires( qw[libffi zlib], private => true ) if $ctx->is_plat(qw[linux bsd]);
     #
     my ( $maj, $min ) = split /\./, $ver;
@@ -155,7 +162,7 @@ on_install sub ($ctx) {
     my ( $maj, $min ) = split /\./, $ver;
     my $stage = $ctx->stage_dir;
     #
-    if ( $ctx->is_plat(qw[windows msys cygwin]) ) {
+    if ( $ctx->is_plat('windows') ) {
         Xeno::Util::copy_tree( $ctx->src_dir, $stage );
         my $bin_dir = File::Spec->catdir( $stage, 'bin' );
         my $lib_dir = File::Spec->catdir( $stage, 'lib' );
@@ -175,18 +182,31 @@ on_install sub ($ctx) {
     }
     #
     my @configs = (
-        '--enable-ipv6',          '--with-ensurepip',
-        '--enable-optimizations', '--libdir=' . File::Spec->catdir( $stage, 'lib' ),
-        '--with-platlibdir=lib',  '--datadir=' . File::Spec->catdir( $stage, 'share' ),
+        '--enable-ipv6',
+        '--with-ensurepip',
+        ( $ctx->option('pgo') ? ('--enable-optimizations') : () ),
+        '--libdir=' . File::Spec->catdir( $stage, 'lib' ),
+        '--with-platlibdir=lib',
+        '--datadir=' . File::Spec->catdir( $stage, 'share' ),
         '--datarootdir=' . File::Spec->catdir( $stage, 'share' )
     );
     #
     if ( my $ossl = $ctx->dep('openssl') ) {
         my $pfx = $ossl->prefix;
         if ( defined($pfx) && -d File::Spec->catdir( $pfx, 'include' ) ) {
-            push @configs, "--with-openssl=$pfx" if $maj >= 3;
+            push @configs, "--with-openssl=$pfx", '--with-openssl-rpath=auto' if $maj >= 3;
         }
     }
+    my ( @cppflags, @ldflags );
+    push @cppflags, '-fPIC' if $ctx->is_plat(qw[linux bsd]);
+    for my $dep_name (qw[zlib libffi]) {
+        my $d = $ctx->dep($dep_name) // next;
+        next if $d->source eq 'system';
+        push @cppflags, map {"-I$_"} $d->include_dirs;
+        push @ldflags,  map {"-L$_"} $d->lib_dirs;
+    }
+    push @configs, 'CPPFLAGS=' . join( ' ', @cppflags ) if @cppflags;
+    push @configs, 'LDFLAGS=' . join( ' ', @ldflags )   if @ldflags;
     #
     if ( $ctx->is_apple ) {
         $ctx->replace_in_file(
@@ -221,7 +241,7 @@ on_install sub ($ctx) {
     my $sp = File::Spec->catdir( $stage, 'lib', $pyver, 'site-packages' );
     $ctx->set_env( 'PYTHONHOME', '' );
     $ctx->set_env( 'PYTHONPATH', $sp );
-    $ctx->prepend_env_path( 'PATH', $bin_dir );
+    $ctx->prepend_env_path( 'PATH',            $bin_dir );
     $ctx->prepend_env_path( 'LD_LIBRARY_PATH', File::Spec->catdir( $stage, 'lib' ) ) unless $ctx->is_apple;
     $ctx->run_in( $stage, $py, '-m', 'pip', 'install', '--upgrade', '--force-reinstall', 'pip' );
     $ctx->run_in( $stage, $py, '-m', 'pip', 'install', '--upgrade', 'setuptools' );

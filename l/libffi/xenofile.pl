@@ -34,6 +34,10 @@ on_load sub ($ctx) {
 on_install sub ($ctx) {
     if ( $ctx->is_plat(qw[macosx linux bsd mingw]) ) {
 
+        if ( $ctx->is_plat('netbsd') && $ctx->is_arch('a64') ) {
+            $ctx->replace_in_file( 'src/aarch64/ffi.c', qr/ffi_data_to_code_pointer\s*\(\s*tramp\s*\)/, 'codeloc' );
+        }
+
         # https://github.com/libffi/libffi/issues/127
         my @cfg = qw[--disable-silent-rules --disable-dependency-tracking --disable-multi-os-directory];
         push @cfg, '--enable-debug' if $ctx->is_debug;
