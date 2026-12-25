@@ -38,6 +38,8 @@ on_load sub ($ctx) {
 };
 on_install sub ($ctx) {
     return if $ctx->is_subhost('msys');
+    $ctx->add_env( 'BISON_PKGDATADIR', 'share/bison' );
+    $ctx->mark_as_pathenv('BISON_PKGDATADIR');
     #
     if ( $ctx->is_windows ) {
         my $wfb = $ctx->dep('winflexbison') // die "Missing winflexbison dependency\n";

@@ -49,7 +49,8 @@ on_load sub ($ctx) {
 };
 #
 on_install sub ($ctx) {
-    my @configs = ( '-DBUILD_TESTING=OFF', '-DBUILD_CURL_EXE=ON', '-DCURL_USE_OPENSSL=ON', '-DCURL_ZLIB=ON', '-DENABLE_MANUAL=OFF' );
+    my @configs = ( '-DBUILD_TESTING=OFF', '-DBUILD_CURL_EXE=ON', '-DCURL_USE_OPENSSL=ON', '-DCURL_ZLIB=ON', '-DENABLE_MANUAL=OFF',
+        '-DCURL_USE_LIBSSH2=OFF' );
     $ctx->cmake_install( \@configs );
 };
 #

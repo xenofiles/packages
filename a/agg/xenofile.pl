@@ -1,7 +1,7 @@
 use v5.40;
-use File::Spec ();
+use File::Spec;
 use xenofile;
-use Xeno::Util ();
+use Xeno::Util;
 name 'agg';
 homepage 'https://agg.sourceforge.net/antigrain.com/index.html';
 description 'Anti-Grain Geometry: A High Quality Rendering Engine for C++';
@@ -19,6 +19,7 @@ on_load sub ($ctx) {
     $ctx->config_set( freetype => false );
     $ctx->add_libs(qw[aggctrl aggplatform agg]);
     $ctx->add_requires('freetype') if $ctx->option('freetype');
+    $ctx->add_requires('libx11')   if $ctx->is_plat(qw[linux bsd]);
 };
 on_install sub ($ctx) {
     my $cm = File::Spec->catfile( $ctx->src_dir, 'src', 'platform', 'CMakeLists.txt' );

@@ -14,7 +14,8 @@ add_configs url    => { type => 'bool', default => false, description => 'Enable
 add_configs thread => { type => 'bool', default => false, description => 'Enable simple multi-threading models.' };
 add_configs open   => { type => 'bool', default => false, description => 'Enable smart stream opening.' };
 #
-add_syslinks 'ws2_32', when => { plat => [qw(windows mingw)] };
+add_syslinks 'ws2_32', when => { plat => [qw[windows mingw]] };
+add_syslinks 'm',      when => { plat => [qw[linux bsd]] };
 add_tool_deps 'cmake';
 add_deps 'zlib';
 #

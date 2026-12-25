@@ -26,7 +26,7 @@ on_check sub ($ctx) {
     die "automake only supports macosx, linux, or bsd\n" unless $ctx->is_plat(qw[macosx linux bsd]);
 };
 on_install sub ($ctx) {
-    $ctx->autotools_install;
+    $ctx->autotools_install( in_source => true );
     Xeno::Util::write_text( File::Spec->catfile( $ctx->stage_dir, 'share', 'aclocal', 'dirlist' ), "/usr/local/share/aclocal\n/usr/share/aclocal\n" );
 };
 on_test sub ($ctx) {

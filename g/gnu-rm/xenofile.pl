@@ -1,6 +1,7 @@
 use v5.40;
-use File::Find ();
-use File::Spec ();
+use File::Find;
+use File::Spec;
+use File::Path qw[make_path];
 use xenofile;
 name 'gnu-rm';
 kind 'toolchain';
