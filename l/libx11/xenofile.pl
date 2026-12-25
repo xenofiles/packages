@@ -38,6 +38,7 @@ on_install sub ($ctx) {
     );
     push @configs, '--with-pic'                   if $ctx->option('pic');
     push @configs, '--disable-malloc0returnsnull' if $ctx->is_cross;
+    $ctx->set_env( 'LC_ALL', 'C' ) if $ctx->is_plat('macosx');
     $ctx->autotools_install( \@configs );
 };
 on_test sub ($ctx) {
