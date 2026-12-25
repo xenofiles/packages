@@ -64,6 +64,12 @@ on_install sub ($ctx) {
             $sh =~ s/\bsched_setaffinity\s*(\((?:[^()]+|(?1))*\))/-1/g;
             Xeno::Util::write_bytes( $sys_h, $sh );
         }
+        my $sys_info = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'SystemInfo.cpp' );
+        if ( -f $sys_info ) {
+            my $si = Xeno::Util::read_bytes($sys_info);
+            $si =~ s/#elif\s+!defined\(_AIX\)/#elif defined(__linux__)/g;
+            Xeno::Util::write_bytes( $sys_info, $si );
+        }
         my $sys_cpp = File::Spec->catfile( $ctx->src_dir, 'CPP', 'Windows', 'System.cpp' );
         if ( -f $sys_cpp ) {
             my $sc = Xeno::Util::read_bytes($sys_cpp);

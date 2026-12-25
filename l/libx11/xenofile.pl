@@ -16,6 +16,7 @@ add_version '1.6.9'  => 'b8c0930a9b25de15f3d773288cacd5e2f0a4158e194935615c52aec
 add_extsources 'apt::libx11-dev', 'pacman::libx11', when => { plat => 'linux' };
 add_extsources 'brew::libx11',    when => { plat => 'macosx' };
 add_extsources 'pkgconfig::x11',  'apt::libx11-dev', 'pacman::libx11', when => { plat => 'linux' };
+add_extsources 'pkgconfig::x11',                                      when => { plat => 'cygwin' };
 add_syslinks 'dl', when => { plat => [qw(linux bsd)] };
 add_configs shared => { type => 'bool', default => true, description => 'Build shared library' };
 on_load sub ($ctx) {
