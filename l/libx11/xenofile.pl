@@ -23,11 +23,10 @@ on_check sub ($ctx) {
 };
 on_load sub ($ctx) {
     $ctx->add_requires( 'libxcb', opts => { shared => $ctx->is_shared } );
-    if ( $ctx->is_plat(qw[macosx linux bsd]) ) {
+    if ( $ctx->is_plat(qw[macosx linux bsd cygwin]) || $ctx->is_cross ) {
         $ctx->add_requires_tool('pkg-config');
         $ctx->add_requires(qw[util-macros xtrans xorgproto]);
     }
-    $ctx->add_requires_tool('gnu-sed') if $ctx->is_plat('macosx');
 };
 on_install sub ($ctx) {
     my @configs = (
