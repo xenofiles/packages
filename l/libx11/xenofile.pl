@@ -30,11 +30,16 @@ on_load sub ($ctx) {
 };
 on_install sub ($ctx) {
     my @configs = (
-        '--sysconfdir=' . File::Spec->catdir( $ctx->stage_dir, 'etc' ), '--localstatedir=' . File::Spec->catdir( $ctx->stage_dir, 'var' ),
-        '--disable-dependency-tracking',                                '--disable-silent-rules',
-        '--enable-unix-transport',                                      '--enable-tcp-transport',
-        '--enable-ipv6',                                                '--enable-loadable-i18n',
-        '--enable-xthreads',                                            '--enable-specs=no'
+        '--sysconfdir=' . File::Spec->catdir( $ctx->stage_dir, 'etc' ),
+        '--localstatedir=' . File::Spec->catdir( $ctx->stage_dir, 'var' ),
+        '--disable-dependency-tracking',
+        '--disable-silent-rules',
+        '--enable-unix-transport',
+        '--enable-tcp-transport',
+        '--enable-ipv6',
+        ( $ctx->is_plat('cygwin') ? '--disable-loadable-i18n' : '--enable-loadable-i18n' ),
+        '--enable-xthreads',
+        '--enable-specs=no'
     );
     push @configs, '--with-pic'                   if $ctx->option('pic');
     push @configs, '--disable-malloc0returnsnull' if $ctx->is_cross;

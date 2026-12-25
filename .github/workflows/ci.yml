@@ -162,7 +162,7 @@ jobs:
       checkout_submodules: recursive
       matrix: |-
         [
-          {"platform_name":"dragonflybsd","os":"dragonflybsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare": "pkg update && pkg upgrade -y && pkg install -y perl5 gcc gmake curl cmake libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"}
+          {"platform_name":"dragonflybsd","os":"dragonflybsd","arch":"x86_64","toolchain":"gcc","perl_version":"5.40.2","prepare": "pkg update && pkg upgrade -y && pkg install -y perl5 gcc gmake curl cmake pkgconf libX11 libXrandr libXinerama libXcursor libXi libXext libglvnd"}
         ]
       os_version: 6.4.0
       task: |
