@@ -140,6 +140,19 @@ on_install sub ($ctx) {
         my ($inc) = $gl->include_dirs;
         push @configs, "-DOPENGL_INCLUDE_DIR=$inc" if defined $inc && -d $inc;
     }
+    if ( $ctx->is_plat('cygwin') ) {
+        my $cm = $ctx->tool_bin('cmake') // '';
+        if ( $cm =~ m{\A/cygdrive/}i || $cm =~ /\.exe\z/i ) {
+            if ( my $gcc = $ctx->find_tool('gcc.exe') ) {
+                my $p = ( eval { Cygwin::posix_to_win_path($gcc) } // $gcc ) =~ s{\\}{/}gr;
+                push @configs, "-DCMAKE_C_COMPILER=$p";
+            }
+            if ( my $gxx = $ctx->find_tool('g++.exe') ) {
+                my $p = ( eval { Cygwin::posix_to_win_path($gxx) } // $gxx ) =~ s{\\}{/}gr;
+                push @configs, "-DCMAKE_CXX_COMPILER=$p";
+            }
+        }
+    }
     my @cflags;
     if ( $ctx->is_bsd ) {
         my @x11_incs = grep { -d $_ } qw[/usr/local/include /usr/X11R6/include /usr/X11R7/include];

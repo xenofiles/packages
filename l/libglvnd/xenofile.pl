@@ -14,12 +14,13 @@ add_versions 'v1.3.4' => 'c42061da999f75234f9bca501c21144d9a5768c5911d674eceb865
 add_configs shared => { type => 'bool', default => true, readonly => true, description => 'Build shared library.' };
 #
 add_extsources 'pkgconfig::gl', 'apt::libglvnd-dev', 'pacman::libglvnd', when => { plat => 'linux' };
+add_extsources 'pkgconfig::gl', when => { plat => 'bsd' };
 #
 add_tool_deps qw[meson ninja pkg-config python@^3.0];
 add_deps qw[libx11 libxext xorgproto];
 #
 on_check sub ($ctx) {
-    die "libglvnd is only supported on Linux\n" unless $ctx->is_linux;
+    die "libglvnd is only supported on Linux and BSD\n" unless $ctx->is_plat(qw[linux bsd]);
 };
 #
 on_install sub ($ctx) {
