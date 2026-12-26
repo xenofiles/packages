@@ -29,7 +29,7 @@ add_frameworks qw[OpenGLES CoreGraphics Metal QuartzCore UIKit VideoToolbox Core
 add_tool_deps 'genie';
 #
 on_check sub ($ctx) {
-    die "bgfx is unsupported on " . $ctx->plat . "\n" unless $ctx->is_plat(qw[windows macosx linux iphoneos]);
+    die "bgfx is unsupported on " . $ctx->plat . "\n" unless $ctx->is_msvc || $ctx->is_plat(qw[macosx linux iphoneos]);
     die "bgfx 9392 is unsupported on linux arm\n" if $ctx->version eq '9392' && $ctx->is_linux && $ctx->is_arch(qw[a32 a64]);
 };
 #

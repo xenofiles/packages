@@ -26,7 +26,7 @@ on_fetch sub ( $ctx, $opt ) {
 };
 #
 on_check sub ($ctx) {
-    die "libintl source build on MSVC requires port/CMakeLists.txt\n" if $ctx->is_msvc;
+    die "libintl source build on Windows/MinGW requires port/CMakeLists.txt\n" if $ctx->is_windows;
 };
 #
 on_install sub ($ctx) {

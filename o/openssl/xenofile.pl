@@ -153,14 +153,14 @@ my sub _patch_configure ($ctx) {
                 PERL
             $txt =~ s{(sub\s+dependmagic\s*\{.*?\}\s*)''\s*;}{$1\n$fill'';}s;
         }
-        $txt =~ s{(sub\s+libobj2shlib\s*\{.*?)my\s+\$objs\s*[^;]*;}{$1my \$objs = join(" \\\n\t\t", fill_lines(' ', \$COLUMNS - 16, \@objs));}s;
+        $txt =~ s{(sub\s+libobj2shlib\s*\{.*?)my\s+\$objs\s*[^;]*;}{$1 . q{my $objs = join(" \\\n\t\t", fill_lines(' ', $COLUMNS - 16, @objs));}}se;
         $txt
-            =~ s{(sub\s+libobj2shlib\s*\{.*?)my\s+\$deps\s*[^;]*;}{$1my \@fulldeps = (\@objs, \@defs, \@deps);\nmy \$fulldeps = join(" \\\n" . ' ' x (length(\$full) + 2), fill_lines(' ', \$COLUMNS - length(\$full) - 2, \@fulldeps));}s;
-        $txt =~ s{(sub\s+libobj2shlib\s*\{.*?)\$target:\s*\$deps}{$1\$target: \$fulldeps}s;
+            =~ s{(sub\s+libobj2shlib\s*\{.*?)my\s+\$deps\s*[^;]*;}{$1 . q{my @fulldeps = (@objs, @defs, @deps); my $fulldeps = join(" \\\n" . ' ' x (length($full) + 2), fill_lines(' ', $COLUMNS - length($full) - 2, @fulldeps));}}se;
+        $txt =~ s{(sub\s+libobj2shlib\s*\{.*?)\$target:\s*\$deps}{$1 . q{$target: $fulldeps}}se;
         $txt
-            =~ s{(sub\s+obj2lib\s*\{.*?)my\s+\$objs\s*[^;]*;}{$1my \$deps = join(" \\\n" . ' ' x (length(\$lib) + 2), fill_lines(' ', \$COLUMNS - length(\$lib) - 2, \@objs));\nmy \$max_per_call = 250;\nmy \@objs_grouped;\npush \@objs_grouped, join(" ", splice \@objs, 0, \$max_per_call) while \@objs;\nmy \$fill_lib = join("\\n\\t", (map { "\\\$(AR) \\\$(ARFLAGS) \$lib\$libext \$_" } \@objs_grouped));}s;
+            =~ s{(sub\s+obj2lib\s*\{.*?)my\s+\$objs\s*[^;]*;}{$1 . q{my $deps = join(" \\\n" . ' ' x (length($lib) + 2), fill_lines(' ', $COLUMNS - length($lib) - 2, @objs)); my $max_per_call = 250; my @objs_grouped; push @objs_grouped, join(" ", splice @objs, 0, $max_per_call) while @objs; my $fill_lib = join("\n\t", (map { "\$(AR) \$(ARFLAGS) $lib$libext $_" } @objs_grouped));}}se;
         $txt
-            =~ s{(sub\s+obj2lib\s*\{.*?)\$lib\$libext:.*?EOF}{$1\$lib\$libext: \$deps\n\t\\\$(RM) \$lib\$libext\n\t\$fill_lib\n\t\\\$(RANLIB) \\\$\@ || echo Never mind.\nEOF}s;
+            =~ s{(sub\s+obj2lib\s*\{.*?)\$lib\$libext:.*?EOF}{$1 . q{$lib$libext: $deps} . "\n\t" . q{\$(RM) $lib$libext} . "\n\t" . q{$fill_lib} . "\n\t" . q{\$(RANLIB) \$\@ || echo Never mind.} . "\nEOF"}se;
         Xeno::Util::write_bytes( $tmpl, $txt );
     }
 }

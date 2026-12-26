@@ -27,6 +27,7 @@ add_version '3.3.0' => sub ($ctx) {
 };
 add_deps 'python@>=3.6', when => sub ($ctx) { !$ctx->is_windows && !$ctx->is_plat('macosx') };
 add_tool_deps '7z', when => sub ($ctx) { !$ctx->is_windows && !$ctx->is_plat('macosx') };
+add_tool_deps 'xeno::python@^3.0', when => { plat => 'linux' };
 on_install sub ($ctx) {
     my $bin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
     make_path($bin);
@@ -44,6 +45,7 @@ on_install sub ($ctx) {
         $ctx->run( $py, '-m', 'ensurepip' );
         $ctx->run( $py, '-m', 'pip', 'install', '--target', $ctx->stage_dir, 'aqtinstall' );
         my $pbin = File::Spec->catdir( $ctx->stage_dir, 'bin' );
+        $ctx->replace_in_file( 'CPP/7zip/7zip_gcc.mak', '-ldl', '', plain => true ) if $ctx->is_bsd;
         make_path($pbin);
     }
 };

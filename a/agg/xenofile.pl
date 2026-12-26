@@ -30,6 +30,12 @@ on_install sub ($ctx) {
     }
     my @configs
         = ( '-DCMAKE_BUILD_TYPE=' . ( $ctx->is_debug ? 'Debug' : 'Release' ), '-Dagg_USE_FREETYPE=' . ( $ctx->option('freetype') ? 'ON' : 'OFF' ) );
+    $ctx->replace_in_file(
+        'src/platform/X11/CMakeLists.txt',
+        'add_library(',
+        "include_directories(\${X11_INCLUDE_DIR})\nadd_library(",
+        plain => true
+    );
     $ctx->cmake_install( \@configs );
 };
 on_test sub ($ctx) {

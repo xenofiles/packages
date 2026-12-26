@@ -93,6 +93,7 @@ on_install sub ($ctx) {
         '-DKLIB_OPEN=' .   ( $ctx->option('open')   ? 'ON' : 'OFF' ),
         '-DKLIB_KSW=' .    ( $has_x86               ? 'ON' : 'OFF' )
     );
+    unlink File::Spec->catfile( $ctx->src_dir, 'unistd.h' ) if $ctx->is_mingw;
     $ctx->cmake_install( \@configs );
 };
 on_test sub ($ctx) {

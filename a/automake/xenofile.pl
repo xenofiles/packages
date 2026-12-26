@@ -7,8 +7,7 @@ homepage 'https://www.gnu.org/software/automake/';
 description 'A tool for automatically generating Makefile.in files compliant with the GNU Coding Standards.';
 license 'GPL-2.0-or-later';
 #
-add_urls 'https://ftpmirror.gnu.org/gnu/automake/automake-$(version).tar.gz', 'https://ftp.gnu.org/gnu/automake/automake-$(version).tar.gz',
-    'https://mirrors.ustc.edu.cn/gnu/automake/automake-$(version).tar.gz';
+add_urls 'https://ftpmirror.gnu.org/gnu/automake/automake-$(version).tar.gz', 'https://ftp.gnu.org/gnu/automake/automake-$(version).tar.gz';
 #
 add_versions
     '1.17'   => '397767d4db3018dd4440825b60c64258b636eaf6bf99ac8b0897f06c89310acd',
@@ -26,7 +25,7 @@ on_check sub ($ctx) {
     die "automake only supports macosx, linux, or bsd\n" unless $ctx->is_plat(qw[macosx linux bsd]);
 };
 on_install sub ($ctx) {
-    $ctx->autotools_install( in_source => true );
+    $ctx->autotools_install( [], in_source => true );
     Xeno::Util::write_text( File::Spec->catfile( $ctx->stage_dir, 'share', 'aclocal', 'dirlist' ), "/usr/local/share/aclocal\n/usr/share/aclocal\n" );
 };
 on_test sub ($ctx) {
