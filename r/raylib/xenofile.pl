@@ -139,7 +139,15 @@ on_install sub ($ctx) {
         my ($inc) = $gl->include_dirs;
         push @configs, "-DOPENGL_INCLUDE_DIR=$inc" if defined $inc && -d $inc;
     }
-    $ctx->cmake_install( \@configs );
+    my @cflags;
+    if ( $ctx->is_bsd ) {
+        my @x11_incs = grep { -d $_ } qw[/usr/local/include /usr/X11R6/include /usr/X11R7/include];
+        push @cflags, map {"-I$_"} @x11_incs;
+    }
+    if ( my $x11 = $ctx->dep('libx11') ) {
+        push @cflags, map {"-I$_"} $x11->include_dirs;
+    }
+    $ctx->cmake_install( \@configs, ( @cflags ? ( cflags => \@cflags ) : () ) );
 
     # Ensure unversioned shared-library symlink exists (e.g. OpenBSD omits libraylib.so)
     my $lib = File::Spec->catdir( $ctx->stage_dir, 'lib' );
