@@ -101,7 +101,7 @@ on_load sub ($ctx) {
     if ( $ctx->is_linux && _needs_mesa_override() ) {    # Crostini / VirGL virtualized GPU requires Mesa override to expose 3.3 Core Profile
         $ctx->set_receipt_env( MESA_GL_VERSION_OVERRIDE => '3.3' );
     }
-    $ctx->add_requires(qw[opengl-headers opengl]) if $ctx->is_plat(qw[linux bsd]);
+    $ctx->add_requires(qw[opengl-headers opengl libglvnd]) if $ctx->is_plat(qw[linux bsd]);
 };
 on_install sub ($ctx) {
     if ( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static ) {
@@ -145,7 +145,10 @@ on_install sub ($ctx) {
         push @cflags, map {"-I$_"} @x11_incs;
     }
     push @cflags, map {"-I$_"} Xeno::Util::dedup_first( map { $_->include_dirs } $ctx->deps );
-    $ctx->cmake_install( \@configs, ( @cflags ? ( cflags => \@cflags ) : () ) );
+    my @libdirs = Xeno::Util::dedup_first( map { $_->lib_dirs } $ctx->deps );
+    push @configs, '-DCMAKE_LIBRARY_PATH=' . join( ';', @libdirs ) if @libdirs;
+    my @ldflags = map { Xeno::Util::quote_flag("-L$_") } @libdirs;
+    $ctx->cmake_install( \@configs, ( @cflags ? ( cflags => \@cflags ) : () ), ( @ldflags ? ( ldflags => \@ldflags ) : () ) );
 
     # Ensure unversioned shared-library symlink exists (e.g. OpenBSD omits libraylib.so)
     my $lib = File::Spec->catdir( $ctx->stage_dir, 'lib' );
