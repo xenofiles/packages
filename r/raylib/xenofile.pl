@@ -144,9 +144,7 @@ on_install sub ($ctx) {
         my @x11_incs = grep { -d $_ } qw[/usr/local/include /usr/X11R6/include /usr/X11R7/include];
         push @cflags, map {"-I$_"} @x11_incs;
     }
-    if ( my $x11 = $ctx->dep('libx11') ) {
-        push @cflags, map {"-I$_"} $x11->include_dirs;
-    }
+    push @cflags, map {"-I$_"} Xeno::Util::dedup_first( map { $_->include_dirs } $ctx->deps );
     $ctx->cmake_install( \@configs, ( @cflags ? ( cflags => \@cflags ) : () ) );
 
     # Ensure unversioned shared-library symlink exists (e.g. OpenBSD omits libraylib.so)
