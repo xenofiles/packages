@@ -101,7 +101,7 @@ on_load sub ($ctx) {
     if ( $ctx->is_linux && _needs_mesa_override() ) {    # Crostini / VirGL virtualized GPU requires Mesa override to expose 3.3 Core Profile
         $ctx->set_receipt_env( MESA_GL_VERSION_OVERRIDE => '3.3' );
     }
-    $ctx->add_requires('opengl-headers') if $ctx->is_plat(qw[linux bsd]);
+    $ctx->add_requires(qw[opengl-headers opengl]) if $ctx->is_plat(qw[linux bsd]);
 };
 on_install sub ($ctx) {
     if ( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static ) {
