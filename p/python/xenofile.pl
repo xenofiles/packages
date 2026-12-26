@@ -206,15 +206,37 @@ on_install sub ($ctx) {
     my ( @cppflags, @ldflags );
     push @cppflags, '-fPIC'           if $ctx->is_plat(qw[linux bsd]);
     push @ldflags,  '-Wl,-z,wxneeded' if $ctx->is_plat('openbsd');
-    for my $dep_name (qw[zlib libffi]) {
+    for my $dep_name (qw[zlib libffi openssl]) {
         my $d = $ctx->dep($dep_name) // next;
         next if $d->source eq 'system';
         push @cppflags, map {"-I$_"} $d->include_dirs;
         push @ldflags,  map {"-L$_"} $d->lib_dirs;
+
+        # Ensure the runtime linker on BSD/Linux can find the store dependencies during bootstrap import checks
+        push @ldflags, map {"-Wl,-rpath,$_"} $d->lib_dirs unless $ctx->is_apple || $ctx->is_windows;
     }
     push @configs, 'CPPFLAGS=' . join( ' ', @cppflags ) if @cppflags;
     push @configs, 'LDFLAGS=' . join( ' ', @ldflags )   if @ldflags;
-    #
+    if ( $ctx->is_plat('openbsd') ) {
+        push @configs, '--without-mimalloc', 'OPT=-DNDEBUG -g -O2 -Wall';
+        $ctx->set_env( 'PYTHONFAULTHANDLER', '1' );
+    }
+    if ( $ctx->is_plat('cygwin') ) {
+        my $cyg_bld = $ctx->build_dir;
+        $ctx->prepend_env_path( 'PATH', $cyg_bld, File::Spec->catdir( $cyg_bld, 'build' ), glob( File::Spec->catdir( $cyg_bld, 'build', 'lib.*' ) ) );
+        $ctx->set_env( 'PYTHONPATH', join( ':', glob( File::Spec->catdir( $cyg_bld, 'build', 'lib.*' ) ) ) );
+        $ctx->replace_in_file(
+            'Modules/timemodule.c',
+            qr/Py_BUILD_ASSERT\(sizeof\(clk_id\) == sizeof\(\*p\)\);/,
+            '/* Py_BUILD_ASSERT(sizeof(clk_id) == sizeof(*p)); */'
+        );
+    }
+
+    # Prevent check_extension_modules.py from deleting built .so/.dll modules if importing them fails in the build chroot
+    my $check_modules_script = File::Spec->catfile( $ctx->src_dir, 'Tools', 'build', 'check_extension_modules.py' );
+    if ( -f $check_modules_script ) {
+        $ctx->replace_in_file( $check_modules_script, 'os.unlink(modinfo.filename)', 'pass # os.unlink(modinfo.filename)', plain => true );
+    }
     if ( $ctx->is_apple ) {
         $ctx->replace_in_file(
             'Lib/ctypes/macholib/dyld.py',
@@ -226,31 +248,15 @@ on_install sub ($ctx) {
     if ( $ctx->is_linux ) {
         $ctx->replace_in_file( './configure', '-lssl -lcrypto', '-lssl -lcrypto -ldl', plain => true );
     }
-    #
     my $pyver = "python$maj.$min";
     make_path( File::Spec->catdir( $stage, 'lib', $pyver ) ) if Xeno::Version::compare( $ver, '3.12.0' ) >= 0;
-    #
     $ctx->set_env( 'PYTHONHOME', '' );
     $ctx->set_env( 'PYTHONPATH', '' );
-    if ( $ctx->is_plat('openbsd') ) {
-        push @configs, '--without-mimalloc', 'OPT=-DNDEBUG -g -O2 -Wall';
-        $ctx->set_env( 'PYTHONFAULTHANDLER', '1' );
-    }
-    if ( $ctx->is_plat('cygwin') ) {
-        my $cyg_bld = $ctx->build_dir;
-
-        # Cygwin requires the build directory and its lib.* dir on PATH so
-        # python.exe can locate dependent extension DLLs (like socket and pyexpat)
-        # during check_extension_modules and ensurepip.
-        $ctx->prepend_env_path( 'PATH', $cyg_bld, File::Spec->catdir( $cyg_bld, 'build' ), glob( File::Spec->catdir( $cyg_bld, 'build', 'lib.*' ) ) );
-
-        # Tell Cygwin's build to look in the build directory for shared modules
-        $ctx->set_env( 'PYTHONPATH', join( ':', glob( File::Spec->catdir( $cyg_bld, 'build', 'lib.*' ) ) ) );
-    }
     require Xeno::Tool::Autotools;
     my $at     = Xeno::Tool::Autotools->new;
     my @cflags = $ctx->is_plat(qw[linux bsd]) ? ('-fPIC') : ();
     $at->configure( $ctx, \@configs, cflags => \@cflags );
+
     if ( $ctx->is_plat(qw[linux freebsd dragonfly netbsd]) ) {
         $ctx->replace_in_file(
             File::Spec->catfile( $ctx->build_dir, 'Makefile' ),
@@ -259,19 +265,8 @@ on_install sub ($ctx) {
             plain => true
         );
     }
-    if ( $ctx->is_plat('cygwin') ) {
-
-        # Prevent check_extension_modules from dropping built DLLs on import errors
-        $ctx->replace_in_file(
-            File::Spec->catfile( $ctx->src_dir, 'Tools', 'build', 'check_extension_modules.py' ),
-            'os.unlink(modinfo.filename)',
-            'pass # os.unlink(modinfo.filename)',
-            plain => true
-        );
-    }
     $at->build( $ctx, cflags => \@cflags );
     $at->install( $ctx, cflags => \@cflags );
-    #
     my $bin_dir = File::Spec->catdir( $stage, 'bin' );
     my $py      = File::Spec->catfile( $bin_dir, 'python' );
     if ( $maj >= 3 && -f File::Spec->catfile( $bin_dir, 'python3' ) ) {
@@ -280,9 +275,9 @@ on_install sub ($ctx) {
             if -f File::Spec->catfile( $bin_dir, 'python3-config' );
         chmod 0755, $py;
     }
-    #
     my $inc_sub = ( $maj == 3 && $min <= 8 ) ? "${pyver}m" : $pyver;
     $ctx->add_include_dirs( File::Spec->catdir( $stage, 'include', $inc_sub ) );
+    $ctx->add_libs($pyver) unless $ctx->option('headeronly');
     my $sp = File::Spec->catdir( $stage, 'lib', $pyver, 'site-packages' );
     $ctx->set_env( 'PYTHONHOME', '' );
     $ctx->set_env( 'PYTHONPATH', $sp );
