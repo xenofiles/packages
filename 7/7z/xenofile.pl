@@ -108,6 +108,7 @@ CPP
             Xeno::Util::write_bytes( $cpu_arch, $ca );
         }
     }
+    $ctx->replace_in_file( 'CPP/7zip/7zip_gcc.mak', '-ldl', '', plain => true ) if $ctx->is_bsd;
     my $make_bin = $ctx->is_bsd ? ( $ctx->tool_bin('gmake') // $ctx->tool_bin('make') // 'gmake' ) :
         ( $ctx->tool_bin('make') // $ctx->tool_bin('gmake') // 'make' );
     my $alone2 = File::Spec->catdir( $ctx->src_dir, 'CPP', '7zip', 'Bundles', 'Alone2' );
