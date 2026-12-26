@@ -189,7 +189,7 @@ on_install sub ($ctx) {
                     C
             plain => true
         );
-        push @configs, '-DSDL_ALSA=OFF';
+        push @configs, '-DSDL_ALSA=OFF', '-DSDL_HIDAPI=OFF';
     }
     $ctx->cmake_install( \@configs, ( @cflags ? ( cflags => \@cflags ) : () ) );
 };

@@ -30,11 +30,20 @@ on_load sub ($ctx) {
 };
 #
 on_install sub ($ctx) {
-    my $py      = $ctx->tool_bin( 'python', 'python3' ) // $ctx->tool_bin('python') // 'python3';
+    my $py     = $ctx->tool_bin( 'python', 'python3' ) // $ctx->tool_bin('python') // 'python3';
+    my $py_ver = do {
+        local %ENV = %{ $ctx->env };
+        my ( $o, $rc ) = Xeno::Util::capture_cmd( $py, '-c', 'import sys; print("%d.%d" % sys.version_info[:2])' );
+        $rc == 0 && defined $o ? ( $o =~ s/\s+\z//r ) : undef;
+    };
     my @configs = (
         '--sysconfdir=' . File::Spec->catdir( $ctx->stage_dir, 'etc' ), '--localstatedir=' . File::Spec->catdir( $ctx->stage_dir, 'var' ),
         '--disable-silent-rules',                                       "PYTHON=$py"
     );
+    if ( defined $py_ver ) {
+        my $sp = File::Spec->catdir( $ctx->stage_dir, 'lib', "python$py_ver", 'site-packages' );
+        push @configs, "am_cv_python_pythondir=$sp", "am_cv_python_pyexecdir=$sp";
+    }
     $ctx->autotools_install( \@configs );
 };
 #
