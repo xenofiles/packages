@@ -31,7 +31,7 @@ on_check sub ($ctx) {
 #
 on_load sub ($ctx) {
     if ( _is_unix_build($ctx) ) {
-        $ctx->add_requires_tool('pkgconfig');
+        $ctx->add_requires_tool('pkg-config');
         $ctx->add_requires('util-macros');
     }
 };
