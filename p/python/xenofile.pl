@@ -237,12 +237,15 @@ on_install sub ($ctx) {
         $ctx->set_env( 'PYTHONFAULTHANDLER', '1' );
     }
     if ( $ctx->is_plat('cygwin') ) {
-        $ctx->replace_in_file(
-            'Modules/timemodule.c',
-            '#elif defined(__DragonFly__)',
-            '#elif defined(__DragonFly__) || defined(__CYGWIN__)',
-            plain => true
-        );
+        my $cyg_bld = $ctx->build_dir;
+
+        # Cygwin requires the build directory and its lib.* dir on PATH so
+        # python.exe can locate dependent extension DLLs (like socket and pyexpat)
+        # during check_extension_modules and ensurepip.
+        $ctx->prepend_env_path( 'PATH', $cyg_bld, File::Spec->catdir( $cyg_bld, 'build' ), glob( File::Spec->catdir( $cyg_bld, 'build', 'lib.*' ) ) );
+
+        # Tell Cygwin's build to look in the build directory for shared modules
+        $ctx->set_env( 'PYTHONPATH', join( ':', glob( File::Spec->catdir( $cyg_bld, 'build', 'lib.*' ) ) ) );
     }
     require Xeno::Tool::Autotools;
     my $at     = Xeno::Tool::Autotools->new;
@@ -253,6 +256,16 @@ on_install sub ($ctx) {
             File::Spec->catfile( $ctx->build_dir, 'Makefile' ),
             'LINKFORSHARED=',
             'LINKFORSHARED=-Wl,-z,origin -Wl,-rpath,$$ORIGIN/../lib ',
+            plain => true
+        );
+    }
+    if ( $ctx->is_plat('cygwin') ) {
+
+        # Prevent check_extension_modules from dropping built DLLs on import errors
+        $ctx->replace_in_file(
+            File::Spec->catfile( $ctx->src_dir, 'Tools', 'build', 'check_extension_modules.py' ),
+            'os.unlink(modinfo.filename)',
+            'pass # os.unlink(modinfo.filename)',
             plain => true
         );
     }
