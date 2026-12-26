@@ -242,7 +242,20 @@ on_install sub ($ctx) {
             plain => true
         );
     }
-    $ctx->autotools_install( \@configs, cflags => ( $ctx->is_plat(qw[linux bsd]) ? ['-fPIC'] : [] ) );
+    require Xeno::Tool::Autotools;
+    my $at     = Xeno::Tool::Autotools->new;
+    my @cflags = $ctx->is_plat(qw[linux bsd]) ? ('-fPIC') : ();
+    $at->configure( $ctx, \@configs, cflags => \@cflags );
+    if ( $ctx->is_plat(qw[linux freebsd dragonfly netbsd]) ) {
+        $ctx->replace_in_file(
+            File::Spec->catfile( $ctx->build_dir, 'Makefile' ),
+            'LINKFORSHARED=',
+            'LINKFORSHARED=-Wl,-z,origin -Wl,-rpath,$$ORIGIN/../lib ',
+            plain => true
+        );
+    }
+    $at->build( $ctx, cflags => \@cflags );
+    $at->install( $ctx, cflags => \@cflags );
     #
     my $bin_dir = File::Spec->catdir( $stage, 'bin' );
     my $py      = File::Spec->catfile( $bin_dir, 'python' );

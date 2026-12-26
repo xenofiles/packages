@@ -9,9 +9,10 @@ homepage 'https://www.libsdl.org/';
 description 'Simple DirectMedia Layer';
 license 'zlib';
 #
-add_extsources 'pacman::SDL3', when => sub ($ctx) { $ctx->is_mingw && $ctx->is_subhost('msys') };
-add_extsources 'pacman::sdl3', 'apt::libsdl3-dev', when => { plat => 'linux' };
-add_extsources 'brew::sdl3',   when => { plat => 'macosx' };
+add_extsources 'pacman::SDL3',    when => sub ($ctx) { $ctx->is_mingw && $ctx->is_subhost('msys') };
+add_extsources 'pacman::sdl3',    'apt::libsdl3-dev', when => { plat => 'linux' };
+add_extsources 'brew::sdl3',      when => { plat => 'macosx' };
+add_extsources 'pkgconfig::sdl3', when => { plat => 'cygwin' };
 #
 add_urls(
     archive => [
@@ -61,6 +62,9 @@ add_cxflags '-sUSE_SDL=0', when => { plat => 'wasm' };
 my sub _is_unix_desktop ($ctx) {
     return $ctx->is_plat(qw[linux bsd cygwin]) || ( $ctx->is_cross && !$ctx->is_windows && !$ctx->is_apple && !$ctx->is_android && !$ctx->is_wasm );
 }
+#
+on_check sub ($ctx) {
+};
 #
 on_load sub ($ctx) {
     if ( $ctx->is_plat(qw[linux android]) || ( $ctx->is_cross && !$ctx->is_windows && !$ctx->is_apple && !$ctx->is_wasm ) ) {
@@ -130,9 +134,6 @@ on_install sub ($ctx) {
             '-DSDL_X11_XTEST=OFF', '-DSDL_X11_XSCRNSAVER=OFF', '-DSDL_WAYLAND=' . ( $ctx->option('wayland') ? 'ON' : 'OFF' ),
             '-DSDL_WAYLAND_SHARED=' . ( $ctx->option('wayland_shared') ? 'ON' : 'OFF' );
     }
-    elsif ( $ctx->is_plat('cygwin') ) {
-        push @configs, '-DSDL_X11_XSCRNSAVER=OFF';
-    }
     if ( $ctx->is_wasm && $ctx->option('threads') ) {
         push @configs, '-DSDL_PTHREADS=ON';
     }
@@ -161,6 +162,34 @@ on_install sub ($ctx) {
     if (@includedirs) {
         push @configs, '-DCMAKE_INCLUDE_PATH=' . join( ';', @includedirs );
         push @cflags,  map { Xeno::Util::quote_flag("-I$_") } @includedirs;
+    }
+    if ( $ctx->is_plat('cygwin') ) {
+        $ctx->replace_in_file(
+            'include/SDL3/SDL_thread.h',                                        'defined(SDL_PLATFORM_WINDOWS)',
+            '(defined(SDL_PLATFORM_WINDOWS) && !defined(SDL_PLATFORM_CYGWIN))', plain => true
+        );
+        $ctx->replace_in_file( 'cmake/macros.cmake', 'if(WIN32 OR OS2)', 'if(WIN32 OR OS2 OR CYGWIN)', plain => true );
+        $ctx->replace_in_file(
+            'src/video/SDL_egl.c', '#define DEFAULT_OGL_ES "libGLESv1_CM.so"', <<~'C',
+                    #define DEFAULT_OGL_ES "libGLESv1_CM.so"
+                    #elif defined(SDL_PLATFORM_CYGWIN)
+                    #define DEFAULT_OGL "cygGL-1.dll"
+                    #define DEFAULT_EGL "cygEGL-1.dll"
+                    #define DEFAULT_OGL_ES2 "cygGLESv2-2.dll"
+                    #define DEFAULT_OGL_ES_PVR "cygGLES_CM-1.dll"
+                    #define DEFAULT_OGL_ES "cygGLESv1_CM-1.dll"
+                    C
+            plain => true
+        );
+        $ctx->replace_in_file(
+            'src/video/x11/SDL_x11opengl.c', '#define DEFAULT_OPENGL "/opt/X11/lib/libGL.1.dylib"', <<~'C',
+                    #define DEFAULT_OPENGL "/opt/X11/lib/libGL.1.dylib"
+                    #elif defined(SDL_PLATFORM_CYGWIN)
+                    #define DEFAULT_OPENGL "cygGL-1.dll"
+                    C
+            plain => true
+        );
+        push @configs, '-DSDL_ALSA=OFF';
     }
     $ctx->cmake_install( \@configs, ( @cflags ? ( cflags => \@cflags ) : () ) );
 };

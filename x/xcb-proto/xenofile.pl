@@ -30,7 +30,7 @@ on_load sub ($ctx) {
 };
 #
 on_install sub ($ctx) {
-    my $py      = $ctx->tool_bin('python') // 'python3';
+    my $py      = $ctx->tool_bin( 'python', 'python3' ) // $ctx->tool_bin('python') // 'python3';
     my @configs = (
         '--sysconfdir=' . File::Spec->catdir( $ctx->stage_dir, 'etc' ), '--localstatedir=' . File::Spec->catdir( $ctx->stage_dir, 'var' ),
         '--disable-silent-rules',                                       "PYTHON=$py"
