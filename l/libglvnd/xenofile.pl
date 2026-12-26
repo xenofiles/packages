@@ -23,13 +23,15 @@ on_check sub ($ctx) {
 };
 #
 on_install sub ($ctx) {
+    my @cflags = map { Xeno::Util::quote_flag("-I$_") } Xeno::Util::dedup_first( map { $_->include_dirs } $ctx->deps );
     $ctx->meson_install(
         [   qw[
                 -Dx11=enabled
                 -Dglx=enabled
                 -Dheaders=true
             ]
-        ]
+        ],
+        ( @cflags ? ( cflags => \@cflags ) : () )
     );
 };
 #
