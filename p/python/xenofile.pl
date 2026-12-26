@@ -49,7 +49,8 @@ for my $v ( sort keys %WIN32_VERS ) {
 }
 #
 my %WIN64_VERS = (
-    '2.7.18'  => '6680835ed5b818e2c041c7033bea47ace17f6f3b73b0d6efb6ded8598a266754',
+
+    # '2.7.18'  => '6680835ed5b818e2c041c7033bea47ace17f6f3b73b0d6efb6ded8598a266754',
     '3.7.9'   => 'd0d879c934b463d46161f933db53a676790d72f24e92143f629ee5629ae286bc',
     '3.8.10'  => 'acf35048274404dd415e190bf5b928fae3b03d8bb5dfbfa504f9a183361468bd',
     '3.9.5'   => '3265059edac21bf4c46fac13553a5d78417e7aa209eceeffd0250aa1dd8d6fdf',
@@ -100,7 +101,8 @@ for my $v ( sort keys %WINARM64_VERS ) {
 #
 add_urls 'https://www.python.org/ftp/python/$(version)/Python-$(version).tgz', when => $IS_UNIX;
 add_versions
-    '2.7.18'  => 'da3080e3b488f648a3d7a4560ddee895284c3380b11d6de75edb986526b9a814',
+
+    # '2.7.18'  => 'da3080e3b488f648a3d7a4560ddee895284c3380b11d6de75edb986526b9a814',
     '3.7.9'   => '39b018bc7d8a165e59aa827d9ae45c45901739b0bbb13721e4f973f3521c166a',
     '3.8.10'  => 'b37ac74d2cbad2590e7cd0dd2b3826c29afe89a734090a87bf8c03c45066cb65',
     '3.9.5'   => 'e0fbd5b6e1ee242524430dee3c91baf4cbbaba4a72dd1674b90fda87b713c7ab',

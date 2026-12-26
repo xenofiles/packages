@@ -62,13 +62,14 @@ on_check sub ($ctx) {
 #
 on_load sub ($ctx) {
     $ctx->add_requires( 'libxau', 'libxdmcp', configs => { shared => $ctx->is_shared } );
+    $ctx->add_requires_tool( 'pkg-config', 'python@^3.0' );
     if ( _is_unix_build($ctx) ) {
         $ctx->add_requires( 'xcb-proto', 'libpthread-stubs' );
     }
 };
 #
 on_install sub ($ctx) {
-    my $py      = $ctx->find_tool('python3') // $ctx->find_tool('python') // 'python3';
+    my $py      = $ctx->tool_bin( 'python', 'python3' ) // $ctx->tool_bin('python') // 'python3';
     my @configs = (
         '--sysconfdir=' . $ctx->stage_dir . '/etc', '--localstatedir=' . $ctx->stage_dir . '/var',
         '--disable-dependency-tracking',            '--disable-silent-rules',
