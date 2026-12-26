@@ -101,6 +101,7 @@ on_load sub ($ctx) {
     if ( $ctx->is_linux && _needs_mesa_override() ) {    # Crostini / VirGL virtualized GPU requires Mesa override to expose 3.3 Core Profile
         $ctx->set_receipt_env( MESA_GL_VERSION_OVERRIDE => '3.3' );
     }
+    $ctx->add_requires('opengl-headers') if $ctx->is_plat(qw[linux bsd]);
 };
 on_install sub ($ctx) {
     if ( $ctx->is_plat('macosx') && $ctx->is_arch('x64') && $ctx->is_static ) {
@@ -133,6 +134,10 @@ on_install sub ($ctx) {
     elsif ( $ctx->is_android ) {
         my $abi_str = $ctx->is_arch('a64') ? 'arm64-v8a' : $ctx->is_arch('a32') ? 'armeabi-v7a' : $ctx->arch;
         push @configs, '-DPLATFORM=Android', "-DANDROID_ABI=$abi_str", '-DOPENGL_API=ES2', '-DUSE_EXTERNAL_GLFW=OFF';
+    }
+    if ( my $gl = $ctx->dep('opengl-headers') ) {
+        my ($inc) = $gl->include_dirs;
+        push @configs, "-DOPENGL_INCLUDE_DIR=$inc" if defined $inc && -d $inc;
     }
     $ctx->cmake_install( \@configs );
 
