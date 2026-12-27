@@ -160,8 +160,14 @@ on_install sub ($ctx) {
     }
     push @cflags, map {"-I$_"} Xeno::Util::dedup_first( map { $_->include_dirs } $ctx->deps );
     my @libdirs = Xeno::Util::dedup_first( map { $_->lib_dirs } $ctx->deps );
-    push @configs, '-DCMAKE_LIBRARY_PATH=' . join( ';', @libdirs ) if @libdirs;
+    if (@libdirs) {
+        push @configs, '-DCMAKE_LIBRARY_PATH=' . join( ';', @libdirs );
+        if ( $ctx->is_plat(qw[linux bsd]) ) {
+            push @configs, '-DCMAKE_INSTALL_RPATH=' . join( ';', @libdirs ), '-DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON';
+        }
+    }
     my @ldflags = map { Xeno::Util::quote_flag("-L$_") } @libdirs;
+    push @ldflags, '-Wl,--disable-new-dtags' if @libdirs && $ctx->is_linux;
     $ctx->cmake_install( \@configs, ( @cflags ? ( cflags => \@cflags ) : () ), ( @ldflags ? ( ldflags => \@ldflags ) : () ) );
 
     # Ensure unversioned shared-library symlink exists (e.g. OpenBSD omits libraylib.so)
