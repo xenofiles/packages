@@ -1,8 +1,8 @@
 use lib '../../../Xeno.pm/lib';
 use v5.40;
-use File::Spec ();
+use File::Spec;
 use xenofile;
-use Xeno::Util ();
+use Xeno::Util;
 #
 name 'libsdl3';
 homepage 'https://www.libsdl.org/';
@@ -22,7 +22,9 @@ add_urls(
     github => 'https://github.com/libsdl-org/SDL.git'
 );
 #
-my %ARCHIVE_SHA256 = (
+for my ( $v, $sha )(
+    '3.5.2'  => '0facef0c3e32161e71c14e353ed6367c9e7698e7340880865b400c5619a3a261',    # pre-release for 3.6.x
+    '3.4.22' => 'a1835e60125cce9a84ebc6f8cc45895b548d6d4303ff6a35567440b21d3d0fe8',
     '3.4.20' => '9850235fa6c9e99631dbe6f30dd620e4fba2e9c879b551a8c479e505e9e3f617',
     '3.4.16' => '5f399fdfbc040169ef4418a3cb99ccc5a0641681f7ccc1da66eeec3c97fa4076',
     '3.4.12' => '3d4de8967a49c0451e775a0c1e9022092c19fdef41ba38a83fcf031c5a6496e2',
@@ -39,9 +41,8 @@ my %ARCHIVE_SHA256 = (
     '3.2.6'  => '665e5aa2a613affe099a38d61257ecc5ef4bf38b109d915147aa8b005399d68a',
     '3.2.2'  => '58d8adc7068d38923f918e0bdaa9c4948f93d9ba204fe4de8cc6eaaf77ad6f82',
     '3.2.0'  => 'abe7114fa42edcc8097856787fa5d37f256d97e365b71368b60764fe7c10e4f8'
-);
-for my $v (qw[3.4.20 3.4.16 3.4.12 3.4.4 3.4.2 3.4.0 3.2.28 3.2.26 3.2.22 3.2.16 3.2.14 3.2.10 3.2.8 3.2.6 3.2.2 3.2.0]) {
-    add_version "archive:$v" => $ARCHIVE_SHA256{$v};
+) {
+    add_version "archive:$v" => $sha;
     add_version "github:$v"  => "release-$v";
 }
 #
@@ -63,8 +64,7 @@ my sub _is_unix_desktop ($ctx) {
     return $ctx->is_plat(qw[linux bsd cygwin]) || ( $ctx->is_cross && !$ctx->is_windows && !$ctx->is_apple && !$ctx->is_android && !$ctx->is_wasm );
 }
 #
-on_check sub ($ctx) {
-};
+on_check sub ($ctx) { };
 #
 on_load sub ($ctx) {
     if ( $ctx->is_plat(qw[linux android]) || ( $ctx->is_cross && !$ctx->is_windows && !$ctx->is_apple && !$ctx->is_wasm ) ) {
