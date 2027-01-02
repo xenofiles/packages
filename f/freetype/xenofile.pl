@@ -53,7 +53,7 @@ add_configs 'shared',
     when        => { plat => 'wasm' };
 #
 add_tool_deps 'cmake';
-add_tool_deps 'pkgconf', when => { plat => [ 'windows', 'mingw' ], subhost => 'windows' };
+add_tool_deps 'pkg-config';
 #
 add_includedirs 'include/freetype2';
 #
