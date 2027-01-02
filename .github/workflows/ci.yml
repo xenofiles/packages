@@ -166,7 +166,7 @@ jobs:
         ]
       os_version: 6.4.0
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_FILES="$PWD"
         if command -v curl >/dev/null 2>&1; then curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/cpanmin.pl https://cpanmin.us
         elif command -v fetch >/dev/null 2>&1; then fetch -o /tmp/cpanmin.pl https://cpanmin.us
@@ -241,7 +241,7 @@ jobs:
         ]
       os_version: 14.1
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_FILES="$PWD"
         curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         perl /tmp/cpanmin.pl --notest App::cpanminus Module::Build::Tiny
         rm -f /tmp/cpanmin.pl
@@ -314,7 +314,7 @@ jobs:
           {"prepare":"sudo apt-get update -y && sudo apt-get install -y build-essential cmake pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev","arch":"aarch64","perl_version":"5.42.0","variant":"default","platform_name":"linux","os":"ubuntu-24.04-arm","toolchain":"gcc"}
         ]
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_FILES="$PWD"
         curl -L https://cpanmin.us | perl - --notest App::cpanminus Module::Build::Tiny
         if [ -x "$HOME/perl5/bin/cpanm" ]; then
           export PATH="$HOME/perl5/bin:$PATH"
@@ -389,7 +389,7 @@ jobs:
           {"arch":"x86_64","perl_version":"5.42.0","variant":"default","platform_name":"macos","os":"macos-15-intel","toolchain":"clang"}
         ]
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=1 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_FILES="$PWD"
         curl -L https://cpanmin.us | perl - --notest App::cpanminus Module::Build::Tiny
         cpanm --notest -v https://github.com/sanko/Xeno.pm/archive/refs/heads/dev.tar.gz
 
@@ -458,7 +458,7 @@ jobs:
         ]
       os_version: 11.0
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_FILES="$PWD"
         if command -v curl >/dev/null 2>&1; then curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/cpanmin.pl https://cpanmin.us
         elif command -v fetch >/dev/null 2>&1; then fetch -o /tmp/cpanmin.pl https://cpanmin.us
@@ -532,7 +532,7 @@ jobs:
         ]
       os_version: 7.8
       task: |
-        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_RECIPES="$PWD"
+        export AUTOMATED_TESTING=1 AUTHOR_TESTING=0 XENO_NONINTERACTIVE=1 XENO_ASCII=1 XENO_FILES="$PWD"
         if command -v curl >/dev/null 2>&1; then curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/cpanmin.pl https://cpanmin.us
         elif command -v fetch >/dev/null 2>&1; then fetch -o /tmp/cpanmin.pl https://cpanmin.us
@@ -616,7 +616,7 @@ jobs:
         export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
         export XENO_NONINTERACTIVE=1 XENO_ASCII=1
         cd "$(cygpath -u "$GITHUB_WORKSPACE")"
-        export XENO_RECIPES="$PWD"
+        export XENO_FILES="$PWD"
         curl -fsSL https://cpanmin.us -o /tmp/cpanmin.pl
         perl /tmp/cpanmin.pl --notest App::cpanminus
         rm -f /tmp/cpanmin.pl
@@ -676,7 +676,7 @@ jobs:
         CYGWIN_EOF
         else
           export PATH="/c/Strawberry/perl/site/bin:/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
-          export XENO_RECIPES="$(cygpath -w "$PWD")"
+          export XENO_FILES="$(cygpath -w "$PWD")"
           EXTRA_ARGS=""
           if [ -d "/c/llvm-mingw" ]; then
             export PATH="$(echo /c/llvm-mingw/*/bin):$PATH"

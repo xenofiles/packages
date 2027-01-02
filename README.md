@@ -1,6 +1,6 @@
 # Xeno Package
 
-Official xenofile repository for **Xeno**, providing sandboxed build definitions (xenofiles) for cross-platform C/C++ libraries, toolchains, and SDKs.
+Official xenofile repository for [Xeno](https://github.com/sanko/Xeno.pm), providing sandboxed build definitions (xenofiles) for cross-platform C/C++ libraries, toolchains, and SDKs.
 
 ## Directory Layout
 
@@ -33,7 +33,7 @@ To point Xeno or the `xeno` CLI to a local checkout of this repository:
 
 ```bash
 # Set the xenofile search path environment variable
-export XENO_RECIPES="/path/to/xeno-files/xenofiles"
+export XENO_FILES="/path/to/xeno-files/xenofiles"
 
 # Or query / install packages directly
 xeno info mylib
@@ -57,7 +57,7 @@ xeno update
    ```
 2. **Test your xenofile locally across ABIs:**
    ```bash
-   XENO_RECIPES=./xenofilexenofiles perl -MXeno::Recipe -e 'my $r = Xeno::Recipe->load_file("xenofiles/m/mylib/xenofile.pl"); print $r->name, "\n";'
+   XENO_FILES=./xenofiles perl -MXeno::Recipe -e 'my $r = Xeno::Recipe->load_file("xenofiles/m/mylib/xenofile.pl"); print $r->name, "\n";'
    ```
 
 ---

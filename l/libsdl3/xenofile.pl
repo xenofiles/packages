@@ -78,7 +78,6 @@ on_load sub ($ctx) {
     }
     if ( $ctx->is_windows ) {
         $ctx->add_requires_tool('ninja');
-        $ctx->set_policy( 'package.cmake_generator.ninja', true );
     }
     if ( _is_unix_desktop($ctx) && $ctx->option('x11') ) {
         my @deplibs  = qw[libx11 libxrandr libxrender libxinerama libxcursor libxi libxfixes libxext];
@@ -87,7 +86,7 @@ on_load sub ($ctx) {
             $ctx->add_requires( $lib, @dep_opts );
         }
 
-        # Note: xrepo also lists libxss (XScrnSaver) / xorgproto; use recommends if optional on your distro/xenofilexenofiles
+        # Note: xrepo also lists libxss (XScrnSaver) / xorgproto; use recommends if optional on your distro/xenofiles
         $ctx->add_recommends( 'libxss', @dep_opts );
     }
     if ( _is_unix_desktop($ctx) && $ctx->option('wayland') ) {
